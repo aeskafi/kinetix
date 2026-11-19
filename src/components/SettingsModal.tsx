@@ -1,0 +1,293 @@
+import React, { useState } from 'react';
+import {
+  X,
+  Settings,
+  KeyRound,
+  Subtitles,
+  Cpu,
+  Save,
+} from 'lucide-react';
+import type { AppSettings } from '../types/ipc';
+
+interface SettingsModalProps {
+  isOpen: boolean;
+  settings: AppSettings;
+  onClose: () => void;
+  onSave: (partial: Partial<AppSettings>) => Promise<void>;
+}
+
+export const SettingsModal: React.FC<SettingsModalProps> = ({
+  isOpen,
+  settings,
+  onClose,
+  onSave,
+}) => {
+  const [form, setForm] = useState<AppSettings>({ ...settings });
+  const [saving, setSaving] = useState(false);
+
+  if (!isOpen) return null;
+
+  const toggleLang = (lang: string) => {
+    const exists = form.preferredSubtitleLanguages.includes(lang);
+    const updated = exists
+      ? form.preferredSubtitleLanguages.filter((l) => l !== lang)
+      : [...form.preferredSubtitleLanguages, lang];
+    setForm({
+      ...form,
+      preferredSubtitleLanguages: updated.length > 0 ? updated : ['en'],
+    });
+  };
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      await onSave(form);
+      onClose();
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+      <form
+        onSubmit={handleSave}
+        className="w-full max-w-2xl bg-[#111621] border border-[#222b3d] rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[88vh]"
+      >
+        <div className="px-5 py-4 border-b border-[#222b3d] flex items-center justify-between bg-[#0d111a]">
+          <div className="flex items-center gap-2">
+            <Settings className="w-4 h-4 text-blue-400" />
+            <h2 className="text-sm font-bold text-white">
+              Kinetix Engine Settings & Pro Integrations
+            </h2>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-[#161c2a]"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="p-5 overflow-y-auto space-y-5 text-xs">
+          {/* 1. Embedded Aria2c Engine Configuration */}
+          <div className="p-4 rounded-xl bg-[#0b0e14] border border-[#222b3d] space-y-3">
+            <div className="flex items-center gap-2 text-blue-400 font-semibold">
+              <Cpu className="w-4 h-4" />
+              Embedded Aria2c Sidecar & IDM Acceleration
+            </div>
+
+            <div>
+              <label className="block text-slate-300 font-medium mb-1">
+                Default Download Directory
+              </label>
+              <input
+                type="text"
+                value={form.downloadDir}
+                onChange={(e) => setForm({ ...form, downloadDir: e.target.value })}
+                className="w-full px-3 py-2 bg-[#111621] border border-[#222b3d] rounded-lg text-slate-100 font-mono text-xs outline-none"
+              />
+            </div>
+
+            <div className="grid grid-cols-3 gap-3">
+              <div>
+                <label className="block text-slate-400 mb-1">
+                  Max Connections / Server
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={16}
+                  value={form.maxConnectionsPerServer}
+                  onChange={(e) =>
+                    setForm({ ...form, maxConnectionsPerServer: Number(e.target.value) || 16 })
+                  }
+                  className="w-full px-3 py-1.5 bg-[#111621] border border-[#222b3d] rounded-lg text-slate-100 font-mono"
+                />
+              </div>
+              <div>
+                <label className="block text-slate-400 mb-1">
+                  Split Segments (--split)
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={32}
+                  value={form.splitSegments}
+                  onChange={(e) =>
+                    setForm({ ...form, splitSegments: Number(e.target.value) || 16 })
+                  }
+                  className="w-full px-3 py-1.5 bg-[#111621] border border-[#222b3d] rounded-lg text-slate-100 font-mono"
+                />
+              </div>
+              <div>
+                <label className="block text-slate-400 mb-1">
+                  Global Speed Cap (KB/s, 0=Unlim)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  value={form.globalSpeedLimitKbps}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      globalSpeedLimitKbps: Number(e.target.value) || 0,
+                      speedLimiterEnabled: Number(e.target.value) > 0,
+                    })
+                  }
+                  className="w-full px-3 py-1.5 bg-[#111621] border border-[#222b3d] rounded-lg text-slate-100 font-mono"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* 2. Intelligent Auto-Subtitle Engine */}
+          <div className="p-4 rounded-xl bg-[#0b0e14] border border-[#222b3d] space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2 text-purple-400 font-semibold">
+                <Subtitles className="w-4 h-4" />
+                Intelligent Auto-Subtitle Engine (Side-by-Side UTF-8)
+              </div>
+              <label className="inline-flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={form.autoDownloadSubtitles}
+                  onChange={(e) =>
+                    setForm({ ...form, autoDownloadSubtitles: e.target.checked })
+                  }
+                  className="rounded border-slate-600 text-purple-600"
+                />
+                <span className="text-slate-200 font-medium">Auto-Download Subtitles</span>
+              </label>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <span className="text-slate-400">Preferred Languages:</span>
+              {[
+                { code: 'fa', label: 'Persian (فارسی - FA)' },
+                { code: 'en', label: 'English (EN)' },
+                { code: 'ar', label: 'Arabic (AR)' },
+                { code: 'tr', label: 'Turkish (TR)' },
+              ].map((lang) => {
+                const active = form.preferredSubtitleLanguages.includes(lang.code);
+                return (
+                  <button
+                    type="button"
+                    key={lang.code}
+                    onClick={() => toggleLang(lang.code)}
+                    className={`px-2.5 py-1 rounded-md font-mono text-xs border transition ${
+                      active
+                        ? 'bg-purple-600/30 text-purple-200 border-purple-500/50'
+                        : 'bg-[#111621] text-slate-400 border-[#222b3d]'
+                    }`}
+                  >
+                    {lang.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* 3. Optional Pro Integrations */}
+          <div className="p-4 rounded-xl bg-[#0b0e14] border border-[#222b3d] space-y-3">
+            <div className="flex items-center gap-2 text-amber-400 font-semibold">
+              <KeyRound className="w-4 h-4" />
+              Optional Pro Integrations (Zero-Config Providers Work Without Keys)
+            </div>
+
+            <div className="grid grid-cols-1 gap-3">
+              <div>
+                <label className="block text-slate-300 font-medium mb-1">
+                  Real-Debrid API Token (Unrestricts Magnets into Direct High-Speed HTTPS)
+                </label>
+                <input
+                  type="password"
+                  value={form.realDebridApiKey}
+                  onChange={(e) => setForm({ ...form, realDebridApiKey: e.target.value })}
+                  placeholder="Optional — Paste Real-Debrid REST API token..."
+                  className="w-full px-3 py-1.5 bg-[#111621] border border-[#222b3d] rounded-lg text-slate-100 font-mono"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-300 font-medium mb-1">
+                    OpenSubtitles REST API v1 Key
+                  </label>
+                  <input
+                    type="password"
+                    value={form.openSubtitlesApiKey}
+                    onChange={(e) =>
+                      setForm({ ...form, openSubtitlesApiKey: e.target.value })
+                    }
+                    placeholder="Optional — api.opensubtitles.com key"
+                    className="w-full px-3 py-1.5 bg-[#111621] border border-[#222b3d] rounded-lg text-slate-100 font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-300 font-medium mb-1">
+                    SubDL API Key (Persian & English Subscene Successor)
+                  </label>
+                  <input
+                    type="password"
+                    value={form.subdlApiKey}
+                    onChange={(e) => setForm({ ...form, subdlApiKey: e.target.value })}
+                    placeholder="Optional — api.subdl.com key"
+                    className="w-full px-3 py-1.5 bg-[#111621] border border-[#222b3d] rounded-lg text-slate-100 font-mono"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-300 font-medium mb-1">
+                    Custom Prowlarr / Torznab Server URL
+                  </label>
+                  <input
+                    type="text"
+                    value={form.prowlarrUrl}
+                    onChange={(e) => setForm({ ...form, prowlarrUrl: e.target.value })}
+                    placeholder="http://localhost:9696"
+                    className="w-full px-3 py-1.5 bg-[#111621] border border-[#222b3d] rounded-lg text-slate-100 font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block text-slate-300 font-medium mb-1">
+                    Prowlarr API Key
+                  </label>
+                  <input
+                    type="password"
+                    value={form.prowlarrApiKey}
+                    onChange={(e) => setForm({ ...form, prowlarrApiKey: e.target.value })}
+                    placeholder="Optional Prowlarr X-Api-Key"
+                    className="w-full px-3 py-1.5 bg-[#111621] border border-[#222b3d] rounded-lg text-slate-100 font-mono"
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="px-5 py-3.5 bg-[#0d111a] border-t border-[#222b3d] flex items-center justify-end gap-2.5">
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-4 py-2 rounded-lg bg-[#161c2a] hover:bg-[#1f293d] text-xs font-medium text-slate-300"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            disabled={saving}
+            className="px-5 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs font-semibold text-white flex items-center gap-1.5 shadow-sm"
+          >
+            <Save className="w-3.5 h-3.5" />
+            Save Configuration
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+};
