@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import { CheckCircle2, AlertCircle, X, Keyboard, HardDrive } from 'lucide-react';
 import type {
   AddDownloadPayload,
   AppSettings,
@@ -32,7 +33,16 @@ const DEFAULT_SETTINGS: AppSettings = {
   prowlarrApiKey: '',
 };
 
+interface ToastItem {
+  id: string;
+  title: string;
+  subtitle?: string;
+  type: 'success' | 'error';
+}
+
 export const App: React.FC = () => {
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
   const [activeView, setActiveView] = useState<'downloads' | 'search'>('search');
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [telemetry, setTelemetry] = useState<TelemetryBroadcast>({
@@ -49,9 +59,23 @@ export const App: React.FC = () => {
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('segments');
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-  const [subPreview, setSubPreview] = useState<{ imdbId: string; releaseTitle: string } | null>(
-    null
-  );
+  const [subPreview, setSubPreview] = useState<{
+    imdbId: string;
+    releaseTitle: string;
+  } | null>(null);
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
+
+  const pushToast = (
+    title: string,
+    subtitle?: string,
+    type: 'success' | 'error' = 'success'
+  ) => {
+    const id = `${Date.now()}-${Math.random()}`;
+    setToasts((prev) => [...prev.slice(-2), { id, title, subtitle, type }]);
+    setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 4500);
+  };
 
   useEffect(() => {
     void window.kinetix.getSettings().then(setSettings);
@@ -64,7 +88,10 @@ export const App: React.FC = () => {
 
     const unsubscribe = window.kinetix.onTelemetryUpdate((snap) => {
       setTelemetry(snap);
-      setSelectedGid((prev) => prev || snap.tasks[0]?.gid || null);
+      setSelectedGid((prev) => {
+        if (prev && snap.tasks.some((t) => t.gid === prev)) return prev;
+        return snap.tasks[0]?.gid || null;
+      });
     });
 
     return unsubscribe;
@@ -73,10 +100,72 @@ export const App: React.FC = () => {
   const selectedTask: DownloadTaskItem | null =
     telemetry.tasks.find((t) => t.gid === selectedGid) || telemetry.tasks[0] || null;
 
+  // Global Desktop Keyboard Shortcuts
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const isInputFocused =
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.isContentEditable);
+
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setActiveView('search');
+        setTimeout(() => searchInputRef.current?.focus(), 40);
+        return;
+      }
+
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd') {
+        e.preventDefault();
+        setActiveView('downloads');
+        return;
+      }
+
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'n') {
+        e.preventDefault();
+        setIsAddModalOpen(true);
+        return;
+      }
+
+      if ((e.ctrlKey || e.metaKey) && e.key === ',') {
+        e.preventDefault();
+        setIsSettingsOpen(true);
+        return;
+      }
+
+      if (e.key === 'Escape') {
+        setIsAddModalOpen(false);
+        setIsSettingsOpen(false);
+        setSubPreview(null);
+        return;
+      }
+
+      if (!isInputFocused && e.code === 'Space' && activeView === 'downloads' && selectedTask) {
+        e.preventDefault();
+        if (selectedTask.status === 'active') {
+          void window.kinetix.pauseDownload(selectedTask.gid);
+        } else if (selectedTask.status !== 'complete') {
+          void window.kinetix.resumeDownload(selectedTask.gid);
+        }
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [activeView, selectedTask]);
+
   const handleAddDownload = async (payload: AddDownloadPayload) => {
     const created = await window.kinetix.addDownload(payload);
     setSelectedGid(created.gid);
     setActiveView('downloads');
+    pushToast(
+      `Started: ${created.fileName}`,
+      created.autoSubtitles
+        ? `Auto-syncing ${created.subtitleLanguages.map((l) => l.toUpperCase()).join('+')} subtitles`
+        : 'Added to aria2c queue'
+    );
   };
 
   const handleStartFromSearch = async (
@@ -85,34 +174,50 @@ export const App: React.FC = () => {
     autoSubs: boolean,
     useDebrid = false
   ) => {
-    let urlOrMagnet =
-      release.magnetUri ||
-      release.directUrl ||
-      release.torrentUrl ||
-      `https://cdn.kinetix.media/streams/${encodeURIComponent(release.title)}.mkv`;
-    let fileName = `${release.title}.mkv`;
-    let sizeHint = release.sizeBytes;
+    try {
+      let urlOrMagnet =
+        release.magnetUri ||
+        release.directUrl ||
+        release.torrentUrl ||
+        '';
+      let fileName = `${release.title}.mkv`;
+      let sizeHint = release.sizeBytes;
 
-    if (useDebrid && settings.realDebridApiKey) {
-      const resolved = await window.kinetix.resolveRealDebrid(urlOrMagnet);
-      urlOrMagnet = resolved.directUrl;
-      fileName = resolved.filename;
-      sizeHint = resolved.sizeBytes;
+      if (useDebrid && settings.realDebridApiKey) {
+        const resolved = await window.kinetix.resolveRealDebrid(urlOrMagnet);
+        urlOrMagnet = resolved.directUrl;
+        fileName = resolved.filename;
+        sizeHint = resolved.sizeBytes;
+      }
+
+      const created = await window.kinetix.addDownload({
+        urlOrMagnet,
+        fileName,
+        targetDir: settings.downloadDir,
+        imdbId: item.imdbId,
+        releaseTitle: release.title,
+        autoSubtitles: autoSubs,
+        subtitleLanguages: settings.preferredSubtitleLanguages,
+        totalSizeHint: sizeHint,
+      });
+
+      setSelectedGid(created.gid);
+      setActiveView('downloads');
+      pushToast(
+        `Queued ${release.title}`,
+        autoSubs
+          ? `Aria2c 16-split active • Auto-Subtitles (${settings.preferredSubtitleLanguages
+              .map((l) => l.toUpperCase())
+              .join('+')})`
+          : 'Aria2c 16-split transfer started'
+      );
+    } catch (err: any) {
+      pushToast(
+        'Failed to start download',
+        err?.message || 'Check aria2c RPC or network connection',
+        'error'
+      );
     }
-
-    const created = await window.kinetix.addDownload({
-      urlOrMagnet,
-      fileName,
-      targetDir: settings.downloadDir,
-      imdbId: item.imdbId,
-      releaseTitle: release.title,
-      autoSubtitles: autoSubs,
-      subtitleLanguages: settings.preferredSubtitleLanguages,
-      totalSizeHint: sizeHint,
-    });
-
-    setSelectedGid(created.gid);
-    setActiveView('downloads');
   };
 
   const handleToggleSpeedLimiter = async () => {
@@ -120,7 +225,7 @@ export const App: React.FC = () => {
     const limitKbps = nextEnabled
       ? settings.globalSpeedLimitKbps > 0
         ? settings.globalSpeedLimitKbps
-        : 5120 // 5.0 MB/s default cap when toggled on
+        : 5120
       : 0;
 
     await window.kinetix.setSpeedLimit({ globalLimitKbps: limitKbps });
@@ -156,10 +261,14 @@ export const App: React.FC = () => {
         };
       }),
     }));
+    pushToast(
+      `Saved .${saved.language}.srt Subtitle`,
+      saved.filePath.split(/[\\/]/).pop()
+    );
   };
 
   return (
-    <div className="h-screen w-screen flex flex-col bg-[#0b0e14] text-slate-100 overflow-hidden">
+    <div className="h-screen w-screen flex flex-col bg-[#090c12] text-slate-100 overflow-hidden">
       {/* IDM Top Action Toolbar */}
       <TopToolbar
         activeView={activeView}
@@ -170,6 +279,7 @@ export const App: React.FC = () => {
         globalUploadSpeed={telemetry.globalUploadSpeed}
         aria2Connected={telemetry.aria2Connected}
         activeCount={telemetry.activeCount}
+        totalTaskCount={telemetry.tasks.length}
         onOpenAddModal={() => setIsAddModalOpen(true)}
         onOpenSettingsModal={() => setIsSettingsOpen(true)}
         onResumeSelected={() => {
@@ -178,6 +288,7 @@ export const App: React.FC = () => {
         onPauseSelected={() => {
           if (selectedTask) void window.kinetix.pauseDownload(selectedTask.gid);
         }}
+        onResumeAll={() => void window.kinetix.resumeAllDownloads()}
         onPauseAll={() => void window.kinetix.pauseAllDownloads()}
         onRemoveSelected={() => {
           if (selectedTask) void window.kinetix.removeDownload(selectedTask.gid, false);
@@ -193,6 +304,7 @@ export const App: React.FC = () => {
       {activeView === 'search' ? (
         <SearchDiscoveryView
           settings={settings}
+          searchInputRef={searchInputRef}
           onStartDownload={handleStartFromSearch}
           onPreviewSubtitles={(imdbId, releaseTitle) =>
             setSubPreview({ imdbId, releaseTitle })
@@ -216,6 +328,11 @@ export const App: React.FC = () => {
               }
             }}
             onOpenTaskFolder={(task) => void window.kinetix.openFolder(task.filePath)}
+            onRemoveTask={(task, deleteFiles) =>
+              void window.kinetix.removeDownload(task.gid, deleteFiles)
+            }
+            onSwitchToSearch={() => setActiveView('search')}
+            onOpenAddModal={() => setIsAddModalOpen(true)}
             settings={settings}
             onToggleShutdownOnComplete={async () => {
               const updated = await window.kinetix.updateSettings({
@@ -234,6 +351,69 @@ export const App: React.FC = () => {
         </div>
       )}
 
+      {/* Compact Desktop Footer Status Bar */}
+      <footer className="h-6 bg-[#0c1018] border-t border-[#1f293d] px-3.5 flex items-center justify-between text-[10px] text-slate-400 font-mono shrink-0">
+        <div className="flex items-center gap-3 truncate">
+          <span className="flex items-center gap-1.5 text-slate-300">
+            <HardDrive className="w-3 h-3 text-blue-400" />
+            <span className="truncate max-w-xs sm:max-w-md">{settings.downloadDir}</span>
+          </span>
+          <span className="hidden md:inline text-slate-700">|</span>
+          <span className="hidden md:inline text-slate-400">
+            Split: {settings.splitSegments}x • Max Conn/Server:{' '}
+            {settings.maxConnectionsPerServer}
+          </span>
+        </div>
+
+        <div className="hidden lg:flex items-center gap-3 text-slate-500">
+          <span className="flex items-center gap-1">
+            <Keyboard className="w-3 h-3" />
+            Ctrl+K Search • Ctrl+D Queue • Ctrl+N Add URL • Space Pause/Resume
+          </span>
+        </div>
+      </footer>
+
+      {/* Floating Non-Intrusive Toast Notification Stack */}
+      {toasts.length > 0 && (
+        <div className="fixed bottom-9 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none">
+          {toasts.map((t) => (
+            <div
+              key={t.id}
+              className={`pointer-events-auto p-3 rounded-xl border shadow-xl kinetix-glass flex items-start justify-between gap-2.5 text-xs transition-all ${
+                t.type === 'error'
+                  ? 'border-red-500/40 text-red-200'
+                  : 'border-emerald-500/40 text-slate-100'
+              }`}
+            >
+              <div className="flex items-start gap-2.5 min-w-0">
+                {t.type === 'error' ? (
+                  <AlertCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+                ) : (
+                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                )}
+                <div className="min-w-0">
+                  <div className="font-semibold truncate">{t.title}</div>
+                  {t.subtitle && (
+                    <div className="text-[11px] text-slate-400 truncate mt-0.5">
+                      {t.subtitle}
+                    </div>
+                  )}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  setToasts((prev) => prev.filter((item) => item.id !== t.id))
+                }
+                className="text-slate-400 hover:text-white p-0.5"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+
       {/* Modals */}
       <AddUrlModal
         isOpen={isAddModalOpen}
@@ -249,6 +429,7 @@ export const App: React.FC = () => {
         onSave={async (partial) => {
           const updated = await window.kinetix.updateSettings(partial);
           setSettings(updated);
+          pushToast('Configuration Saved', 'Engine and subtitle preferences updated');
         }}
       />
 

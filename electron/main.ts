@@ -27,9 +27,9 @@ let isQuitting = false;
 function createMainWindow(): void {
   mainWindow = new BrowserWindow({
     width: 1440,
-    height: 920,
-    minWidth: 1120,
-    minHeight: 700,
+    height: 900,
+    minWidth: 900,
+    minHeight: 600,
     backgroundColor: '#0b0e14',
     title: 'Kinetix — Media Search, Download & Auto-Subtitle Manager',
     autoHideMenuBar: true,
