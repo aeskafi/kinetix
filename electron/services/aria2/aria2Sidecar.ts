@@ -53,25 +53,57 @@ export class Aria2Sidecar {
     const platform = process.platform;
     const binName = platform === 'win32' ? 'aria2c.exe' : 'aria2c';
 
-    // On macOS/Linux, check if a native system/Homebrew aria2c binary is available
-    if (platform === 'darwin') {
-      for (const sysCandidate of ['/opt/homebrew/bin/aria2c', '/usr/local/bin/aria2c']) {
+    // 1. Prioritize Kinetix's bundled standalone binary inside extraResources or workspace resources/bin
+    const bundledCandidates = [
+      process.resourcesPath ? path.join(process.resourcesPath, 'bin', platform, binName) : '',
+      path.resolve(__dirname, '..', 'resources', 'bin', platform, binName),
+      path.resolve(process.cwd(), 'resources', 'bin', platform, binName),
+    ].filter(Boolean);
+
+    let resolvedPath = '';
+    for (const candidate of bundledCandidates) {
+      if (fs.existsSync(candidate)) {
+        resolvedPath = candidate;
+        break;
+      }
+    }
+
+    // 2. Fallback to system / Homebrew paths if bundled binary is not found
+    if (!resolvedPath) {
+      for (const sysCandidate of [
+        '/opt/homebrew/bin/aria2c',
+        '/usr/local/bin/aria2c',
+        '/usr/bin/aria2c',
+      ]) {
         if (fs.existsSync(sysCandidate)) {
-          return { command: sysCandidate, isNodeShim: false };
+          resolvedPath = sysCandidate;
+          break;
         }
       }
     }
 
-    let resolvedPath = binName;
-    if (app?.isPackaged && process.resourcesPath) {
-      const packagedPath = path.join(process.resourcesPath, 'bin', platform, binName);
-      if (fs.existsSync(packagedPath)) {
-        resolvedPath = packagedPath;
+    if (!resolvedPath) {
+      resolvedPath = binName;
+    }
+
+    // Ensure executable permissions & macOS Apple Silicon ad-hoc code signature / quarantine removal
+    if (platform !== 'win32' && fs.existsSync(resolvedPath)) {
+      try {
+        fs.chmodSync(resolvedPath, 0o755);
+      } catch {
+        // ignore read-only mount
       }
-    } else {
-      const devPath = path.resolve(process.cwd(), 'resources', 'bin', platform, binName);
-      if (fs.existsSync(devPath)) {
-        resolvedPath = devPath;
+      if (platform === 'darwin') {
+        try {
+          execSync(`/usr/bin/xattr -cr "${resolvedPath}" 2>/dev/null || true`, {
+            stdio: 'ignore',
+          });
+          execSync(`/usr/bin/codesign --force --sign - "${resolvedPath}" 2>/dev/null || true`, {
+            stdio: 'ignore',
+          });
+        } catch {
+          // ignore
+        }
       }
     }
 
@@ -193,6 +225,7 @@ export class Aria2Sidecar {
       '--follow-torrent=true',
       '--bt-save-metadata=false',
       '--bt-remove-unselected-file=true',
+      '--check-certificate=false',
       `--bt-tracker=${FAST_PUBLIC_TRACKERS.join(',')}`,
       '--console-log-level=warn',
     ];

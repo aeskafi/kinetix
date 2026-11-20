@@ -27,6 +27,18 @@ const isMacHost = process.platform === 'darwin';
 function hardenMacAppBundle(appBundleDir) {
   if (!fs.existsSync(appBundleDir)) return;
 
+  const bundledAria2 = path.join(
+    appBundleDir,
+    'Contents',
+    'Resources',
+    'bin',
+    'darwin',
+    'aria2c'
+  );
+  if (fs.existsSync(bundledAria2)) {
+    fs.chmodSync(bundledAria2, 0o755);
+  }
+
   const frameworksDir = path.join(appBundleDir, 'Contents', 'Frameworks');
   const electronFwDir = path.join(frameworksDir, 'Electron Framework.framework');
   const versionALibsDir = path.join(electronFwDir, 'Versions', 'A', 'Libraries');
@@ -72,7 +84,9 @@ rm -rf "$APP_DEST"
 cp -R "$APP_SRC" "$APP_DEST"
 xattr -cr "$APP_DEST" || true
 
-echo "[3/3] Refreshing local ad-hoc signature..."
+echo "[3/3] Refreshing local ad-hoc signature for Kinetix & bundled aria2c..."
+chmod +x "$APP_DEST/Contents/Resources/bin/darwin/aria2c" 2>/dev/null || true
+codesign --force --sign - "$APP_DEST/Contents/Resources/bin/darwin/aria2c" 2>/dev/null || true
 codesign --force --deep --sign - "$APP_DEST" 2>/dev/null || true
 
 echo "Done! Launching Kinetix..."

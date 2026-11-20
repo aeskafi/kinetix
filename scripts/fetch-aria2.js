@@ -18,7 +18,7 @@ const cliArgs = process.argv.slice(2);
 const platformArg = cliArgs.find((a) => a.startsWith('--platform='))?.split('=')[1];
 const archArg = cliArgs.find((a) => a.startsWith('--arch='))?.split('=')[1] || process.arch;
 
-// Static release archive URLs by platform/arch
+// Static release archive / standalone binary URLs by platform/arch
 const STATIC_RELEASE_URLS = {
   'linux-x64':
     'https://github.com/abcfy2/aria2-static-build/releases/download/1.37.0/aria2-x86_64-linux-musl_static.zip',
@@ -27,9 +27,9 @@ const STATIC_RELEASE_URLS = {
   'win32-x64':
     'https://github.com/aria2/aria2/releases/download/release-1.37.0/aria2-1.37.0-win-64bit-build1.zip',
   'darwin-x64':
-    'https://github.com/abcfy2/aria2-static-build/releases/download/1.37.0/aria2-x86_64-osx-darwin.tar.bz2',
+    'https://raw.githubusercontent.com/agalwood/Motrix/master/extra/darwin/x64/engine/aria2c',
   'darwin-arm64':
-    'https://github.com/abcfy2/aria2-static-build/releases/download/1.37.0/aria2-aarch64-osx-darwin.tar.bz2',
+    'https://raw.githubusercontent.com/agalwood/Motrix/master/extra/darwin/arm64/engine/aria2c',
 };
 
 function ensureDir(dir) {
@@ -364,17 +364,30 @@ async function provisionAria2ForPlatform(targetPlatform, targetArch) {
     return;
   }
 
-  // 2. Download official static aria2c archive for target OS/arch
+  // 2. Download official static aria2c archive or standalone binary for target OS/arch
   const key = `${targetPlatform}-${targetArch}`;
   const fallbackKey = `${targetPlatform}-x64`;
   const archiveUrl =
     STATIC_RELEASE_URLS[key] || STATIC_RELEASE_URLS[fallbackKey] || STATIC_RELEASE_URLS['linux-x64'];
-  const tempArchive = path.join(targetDir, path.basename(archiveUrl));
+  const isArchive = archiveUrl.endsWith('.zip') || archiveUrl.endsWith('.tar.bz2');
+  const tempArchive = path.join(
+    targetDir,
+    isArchive ? path.basename(archiveUrl) : `${binaryName}.download`
+  );
   const extractDir = `${targetDir}_extracted`;
 
   try {
-    console.log(`[fetch-aria2] Downloading static aria2c for ${key} from:\n  ${archiveUrl}`);
+    console.log(`[fetch-aria2] Downloading standalone aria2c for ${key} from:\n  ${archiveUrl}`);
     await downloadFile(archiveUrl, tempArchive);
+
+    if (!isArchive) {
+      fs.renameSync(tempArchive, targetBin);
+      if (process.platform !== 'win32' && targetPlatform !== 'win32') {
+        fs.chmodSync(targetBin, 0o755);
+      }
+      console.log(`[fetch-aria2] Successfully installed standalone aria2c (${key}) at: ${targetBin}`);
+      return;
+    }
 
     ensureDir(extractDir);
     if (tempArchive.endsWith('.zip')) {
