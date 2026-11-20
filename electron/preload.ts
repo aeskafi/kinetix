@@ -53,6 +53,8 @@ const kinetixApi: KinetixElectronAPI = {
     ipcRenderer.invoke('settings:update', partial),
   openFolder: (filePathOrDir?: string) =>
     ipcRenderer.invoke('system:openFolder', filePathOrDir),
+  openExternal: (url: string) =>
+    ipcRenderer.invoke('system:openExternal', url),
 
   // Real-time 500ms telemetry subscriber
   onTelemetryUpdate: (callback: (data: TelemetryBroadcast) => void) => {

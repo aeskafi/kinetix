@@ -132,7 +132,19 @@ npm run build
 ### Building Distributable Desktop Packages (`AppImage`, `NSIS`, `DMG`)
 
 ```bash
-npm run package
+npm run package:linux
+npm run package:win
+npm run package:mac
 ```
 
 Packages are output to the `release/` directory with `resources/bin` bundled via `extraResources`.
+
+---
+
+## Author & Contact
+
+Architected & Crafted by **Arham Eskafi**
+- **Website:** [https://arham.dev](https://arham.dev)
+- **Email & Feedback:** [me@arham.dev](mailto:me@arham.dev)
+- **In-App Rating & Feedback:** Click the **★ Rate & Feedback** badge in Kinetix's top toolbar or status footer to send a 1–5 star rating, feature suggestion, or bug report directly to `me@arham.dev`.
+

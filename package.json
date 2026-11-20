@@ -2,7 +2,8 @@
   "name": "kinetix",
   "version": "1.0.0",
   "description": "IDM-style Cross-Platform Media Search, Download & Auto-Subtitle Manager",
-  "author": "Kinetix Team <aeskafi@users.noreply.github.com>",
+  "author": "Arham Eskafi <me@arham.dev> (https://arham.dev)",
+  "homepage": "https://arham.dev",
   "main": "dist-electron/main.js",
   "scripts": {
     "dev": "vite",

@@ -230,6 +230,7 @@ export interface KinetixElectronAPI {
   getSettings: () => Promise<AppSettings>;
   updateSettings: (partial: Partial<AppSettings>) => Promise<AppSettings>;
   openFolder: (filePathOrDir?: string) => Promise<boolean>;
+  openExternal: (url: string) => Promise<boolean>;
 
   // Real-time 500ms Telemetry Listener
   onTelemetryUpdate: (callback: (data: TelemetryBroadcast) => void) => () => void;

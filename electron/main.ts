@@ -177,6 +177,23 @@ function registerIpcHandlers(): void {
       return false;
     }
   });
+
+  ipcMain.handle('system:openExternal', async (_event, url: string) => {
+    try {
+      if (
+        typeof url === 'string' &&
+        (url.startsWith('https://') ||
+          url.startsWith('http://') ||
+          url.startsWith('mailto:'))
+      ) {
+        await shell.openExternal(url);
+        return true;
+      }
+      return false;
+    } catch {
+      return false;
+    }
+  });
 }
 
 app.whenReady().then(async () => {

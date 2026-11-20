@@ -1,5 +1,14 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { CheckCircle2, AlertCircle, X, Keyboard, HardDrive } from 'lucide-react';
+import {
+  CheckCircle2,
+  AlertCircle,
+  X,
+  Keyboard,
+  HardDrive,
+  Star,
+  Globe,
+  Mail,
+} from 'lucide-react';
 import type {
   AddDownloadPayload,
   AppSettings,
@@ -16,6 +25,7 @@ import { InspectorDrawer, type InspectorTab } from './components/InspectorDrawer
 import { AddUrlModal } from './components/AddUrlModal';
 import { SettingsModal } from './components/SettingsModal';
 import { SubtitlePreviewModal } from './components/SubtitlePreviewModal';
+import { AboutFeedbackModal } from './components/AboutFeedbackModal';
 
 const DEFAULT_SETTINGS: AppSettings = {
   theme: 'dark',
@@ -60,6 +70,7 @@ export const App: React.FC = () => {
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('segments');
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [isAboutModalOpen, setIsAboutModalOpen] = useState(false);
   const [subPreview, setSubPreview] = useState<{
     imdbId: string;
     releaseTitle: string;
@@ -190,6 +201,7 @@ export const App: React.FC = () => {
       if (e.key === 'Escape') {
         setIsAddModalOpen(false);
         setIsSettingsOpen(false);
+        setIsAboutModalOpen(false);
         setSubPreview(null);
         return;
       }
@@ -335,6 +347,7 @@ export const App: React.FC = () => {
         totalTaskCount={telemetry.tasks.length}
         onOpenAddModal={() => setIsAddModalOpen(true)}
         onOpenSettingsModal={() => setIsSettingsOpen(true)}
+        onOpenAboutModal={() => setIsAboutModalOpen(true)}
         onToggleTheme={handleToggleTheme}
         onResumeSelected={() => {
           if (selectedTask) void window.kinetix.resumeDownload(selectedTask.gid);
@@ -409,25 +422,55 @@ export const App: React.FC = () => {
         </div>
       )}
 
-      {/* Compact Desktop Footer Status Bar */}
-      <footer className="h-6 bg-[#0c1018] border-t border-[#1f293d] px-3.5 flex items-center justify-between text-[10px] text-slate-400 font-mono shrink-0">
-        <div className="flex items-center gap-3 truncate">
+      {/* Compact Desktop Footer Status Bar with Creator Branding & Feedback Link */}
+      <footer className="h-7 bg-[#0c1018] border-t border-[#1f293d] px-3.5 flex items-center justify-between gap-3 text-[10px] text-slate-400 font-mono shrink-0">
+        <div className="flex items-center gap-2.5 truncate">
           <span className="flex items-center gap-1.5 text-slate-300">
-            <HardDrive className="w-3 h-3 text-blue-400" />
-            <span className="truncate max-w-xs sm:max-w-md">{settings.downloadDir}</span>
+            <HardDrive className="w-3 h-3 text-blue-400 shrink-0" />
+            <span className="truncate max-w-[180px] sm:max-w-xs">{settings.downloadDir}</span>
           </span>
           <span className="hidden md:inline text-slate-700">|</span>
           <span className="hidden md:inline text-slate-400">
-            Split: {settings.splitSegments}x • Max Conn/Server:{' '}
-            {settings.maxConnectionsPerServer}
+            Split: {settings.splitSegments}x • Conn: {settings.maxConnectionsPerServer}
           </span>
         </div>
 
-        <div className="hidden lg:flex items-center gap-3 text-slate-500">
-          <span className="flex items-center gap-1">
-            <Keyboard className="w-3 h-3" />
-            Ctrl+K Search • Ctrl+D Queue • Ctrl+N Add URL • Ctrl+Shift+L Theme • Space Pause/Resume
-          </span>
+        <div className="hidden xl:flex items-center gap-2 text-slate-500">
+          <Keyboard className="w-3 h-3" />
+          <span>Ctrl+K Search • Ctrl+D Queue • Ctrl+N Add URL • Ctrl+Shift+L Theme</span>
+        </div>
+
+        {/* Creator Identity: Arham Eskafi • arham.dev • me@arham.dev */}
+        <div className="flex items-center gap-2 shrink-0">
+          <span className="text-slate-400 hidden sm:inline">Crafted by</span>
+          <button
+            type="button"
+            onClick={() => void window.kinetix.openExternal('https://arham.dev')}
+            className="inline-flex items-center gap-1 font-sans font-semibold text-blue-400 hover:text-blue-300 transition"
+            title="Visit Arham Eskafi's website (https://arham.dev)"
+          >
+            <Globe className="w-3 h-3" />
+            <span>Arham Eskafi (arham.dev)</span>
+          </button>
+          <span className="text-slate-700">•</span>
+          <button
+            type="button"
+            onClick={() => setIsAboutModalOpen(true)}
+            className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 font-sans font-semibold transition"
+            title="Send a rating or feedback to me@arham.dev"
+          >
+            <Star className="w-2.5 h-2.5 fill-amber-400 text-amber-400" />
+            <span>Rate & Feedback</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => void window.kinetix.openExternal('mailto:me@arham.dev')}
+            className="hidden md:inline-flex items-center gap-1 text-slate-400 hover:text-emerald-300 transition"
+            title="Email me@arham.dev"
+          >
+            <Mail className="w-3 h-3 text-emerald-400" />
+            <span>me@arham.dev</span>
+          </button>
         </div>
       </footer>
 
@@ -497,6 +540,12 @@ export const App: React.FC = () => {
         releaseTitle={subPreview?.releaseTitle || ''}
         downloadDir={settings.downloadDir}
         onClose={() => setSubPreview(null)}
+      />
+
+      <AboutFeedbackModal
+        isOpen={isAboutModalOpen}
+        onClose={() => setIsAboutModalOpen(false)}
+        onNotify={(title, subtitle) => pushToast(title, subtitle)}
       />
     </div>
   );

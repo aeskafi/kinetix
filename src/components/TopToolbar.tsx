@@ -16,6 +16,7 @@ import {
   Download,
   Sun,
   Moon,
+  Star,
 } from 'lucide-react';
 import type { AppSettings, DownloadTaskItem } from '../types/ipc';
 
@@ -32,6 +33,7 @@ interface TopToolbarProps {
   totalTaskCount: number;
   onOpenAddModal: () => void;
   onOpenSettingsModal: () => void;
+  onOpenAboutModal: () => void;
   onToggleTheme: () => void;
   onResumeSelected: () => void;
   onPauseSelected: () => void;
@@ -64,6 +66,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
   totalTaskCount,
   onOpenAddModal,
   onOpenSettingsModal,
+  onOpenAboutModal,
   onToggleTheme,
   onResumeSelected,
   onPauseSelected,
@@ -81,11 +84,15 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
     <header className="min-h-14 bg-[#101520] border-b border-[#1f293d] px-3 lg:px-4 py-1.5 flex flex-wrap items-center justify-between gap-2 shrink-0 shadow-sm">
       {/* Left: Brand & Primary View Switcher */}
       <div className="flex items-center gap-2.5 lg:gap-3">
-        <div className="flex items-center gap-2.5 pr-2.5 border-r border-[#1f293d]">
+        <div
+          onClick={onOpenAboutModal}
+          className="flex items-center gap-2.5 pr-2.5 border-r border-[#1f293d] cursor-pointer group"
+          title="About Kinetix — Created by Arham Eskafi (arham.dev)"
+        >
           <img
             src="./icon.svg"
             alt="Kinetix Logo"
-            className="w-8 h-8 rounded-lg shadow-md shadow-blue-500/20 shrink-0"
+            className="w-8 h-8 rounded-lg shadow-md shadow-blue-500/20 shrink-0 group-hover:scale-105 transition-transform"
           />
           <div className="leading-tight">
             <div className="text-xs lg:text-sm font-extrabold tracking-tight text-white flex items-center gap-1.5">
@@ -317,6 +324,16 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
               <span className="hidden xl:inline">Dark</span>
             </>
           )}
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenAboutModal}
+          className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#141a28] hover:bg-[#1c2538] text-amber-300 hover:text-amber-200 border border-[#1f293d] text-xs font-medium transition"
+          title="About Arham Eskafi (arham.dev) & Rate Kinetix (me@arham.dev)"
+        >
+          <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400 shrink-0" />
+          <span className="hidden 2xl:inline">Rate</span>
         </button>
 
         <button
