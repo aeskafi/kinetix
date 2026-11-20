@@ -18,6 +18,9 @@ import {
   X,
   SlidersHorizontal,
   Sparkles,
+  Globe2,
+  Languages,
+  RefreshCw,
 } from 'lucide-react';
 import type {
   AppSettings,
@@ -38,13 +41,15 @@ interface SearchDiscoveryViewProps {
   onPreviewSubtitles: (imdbId: string, releaseTitle: string) => void;
 }
 
+type CategoryTab = 'all' | 'iranian' | 'international' | 'movie' | 'series';
+
 const QUICK_SUGGESTIONS = [
-  'Dune: Part Two',
-  'Oppenheimer',
-  'Interstellar',
-  'House of the Dragon',
-  'The Batman',
-  'Inception',
+  { label: 'Dune: Part Two', query: 'Dune: Part Two' },
+  { label: 'Oppenheimer', query: 'Oppenheimer' },
+  { label: 'پایتخت (Paytakht)', query: 'پایتخت' },
+  { label: 'متری شیش و نیم', query: 'متری شیش و نیم' },
+  { label: 'جدایی نادر از سیمین', query: 'جدایی نادر از سیمین' },
+  { label: 'Squid Game', query: 'Squid Game' },
 ];
 
 export const SearchDiscoveryView: React.FC<SearchDiscoveryViewProps> = ({
@@ -62,10 +67,15 @@ export const SearchDiscoveryView: React.FC<SearchDiscoveryViewProps> = ({
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
   const [autoSubState, setAutoSubState] = useState<Record<string, boolean>>({});
   const [sortBy, setSortBy] = useState<'quality' | 'seeds' | 'size'>('quality');
-  const [typeFilter, setTypeFilter] = useState<'all' | 'movie' | 'series'>('all');
+  const [categoryTab, setCategoryTab] = useState<CategoryTab>('all');
   const [qualityFilter, setQualityFilter] = useState<'all' | ReleaseQuality>('all');
   const [busyReleaseId, setBusyReleaseId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  // Per-Series Season & Episode selection state
+  const [seriesSelection, setSeriesSelection] = useState<
+    Record<string, { season: number; episode: number; loading: boolean }>
+  >({});
 
   const performSearch = async (q: string) => {
     setLoading(true);
@@ -74,7 +84,7 @@ export const SearchDiscoveryView: React.FC<SearchDiscoveryViewProps> = ({
       setItems(results);
       if (results.length > 0) {
         const initialExpand: Record<string, boolean> = {};
-        results.slice(0, 3).forEach((it) => {
+        results.slice(0, 4).forEach((it) => {
           initialExpand[it.id] = true;
         });
         setExpandedIds(initialExpand);
@@ -121,6 +131,40 @@ export const SearchDiscoveryView: React.FC<SearchDiscoveryViewProps> = ({
     setTimeout(() => setCopiedId(null), 2000);
   };
 
+  const getSeriesEpState = (itemId: string) => {
+    return seriesSelection[itemId] || { season: 1, episode: 1, loading: false };
+  };
+
+  const handleLoadEpisodeReleases = async (
+    item: MediaSearchItem,
+    season: number,
+    episode: number
+  ) => {
+    setSeriesSelection((prev) => ({
+      ...prev,
+      [item.id]: { season, episode, loading: true },
+    }));
+    try {
+      const epReleases = await window.kinetix.fetchEpisodeReleases(
+        item.imdbId,
+        season,
+        episode
+      );
+      if (epReleases.length > 0) {
+        setItems((prev) =>
+          prev.map((it) =>
+            it.id === item.id ? { ...it, releases: epReleases } : it
+          )
+        );
+      }
+    } finally {
+      setSeriesSelection((prev) => ({
+        ...prev,
+        [item.id]: { season, episode, loading: false },
+      }));
+    }
+  };
+
   const filterAndSortReleases = (releases: MediaRelease[]): MediaRelease[] => {
     const qualityWeight: Record<string, number> = {
       '2160p': 4,
@@ -157,18 +201,39 @@ export const SearchDiscoveryView: React.FC<SearchDiscoveryViewProps> = ({
   };
 
   const visibleItems = items.filter((item) => {
-    if (typeFilter !== 'all' && item.type !== typeFilter && item.type !== 'direct') {
+    if (categoryTab === 'iranian') {
+      const isIranian =
+        item.region === 'iranian' ||
+        item.genres.some((g) => /iranian|persian/i.test(g)) ||
+        (item.language && /persian|فارسی/i.test(item.language));
+      if (!isIranian) return false;
+    } else if (categoryTab === 'international') {
+      const isWorld =
+        item.region === 'international' ||
+        item.region === 'iranian' ||
+        item.genres.some((g) => /korean|japanese|german|anime|iranian/i.test(g));
+      if (!isWorld) return false;
+    } else if (categoryTab === 'movie' && item.type !== 'movie') {
+      return false;
+    } else if (categoryTab === 'series' && item.type !== 'series') {
       return false;
     }
+
     if (qualityFilter !== 'all') {
       return item.releases.some((r) => r.quality === qualityFilter);
     }
     return true;
   });
 
+  const iranianCount = items.filter(
+    (it) =>
+      it.region === 'iranian' ||
+      it.genres.some((g) => /iranian|persian/i.test(g))
+  ).length;
+
   return (
     <div className="flex-1 flex flex-col overflow-hidden bg-[#090c12]">
-      {/* Top Search & Filter Control Panel */}
+      {/* Top Search & Bilingual Discovery Control Panel */}
       <div className="px-4 py-3 bg-[#101520] border-b border-[#1f293d] flex flex-col gap-2.5 shrink-0">
         <form onSubmit={handleSearchSubmit} className="flex items-center gap-2">
           <div className="relative flex-1">
@@ -178,7 +243,7 @@ export const SearchDiscoveryView: React.FC<SearchDiscoveryViewProps> = ({
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search Movies, TV Series, IMDb ID (e.g. Dune, Oppenheimer, tt15239678) or paste direct HTTP / Magnet link... (Ctrl+K)"
+              placeholder="Search Global, Iranian (پایتخت، متری شیش و نیم، جدایی نادر از سیمین) or World Cinema / paste HTTP or Magnet link... (Ctrl+K)"
               className="w-full pl-10 pr-20 py-2.5 bg-[#090c12] border border-[#1f293d] focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 rounded-xl text-xs sm:text-sm text-slate-100 placeholder-slate-500 outline-none transition"
             />
             {query && (
@@ -211,23 +276,38 @@ export const SearchDiscoveryView: React.FC<SearchDiscoveryViewProps> = ({
           </button>
         </form>
 
-        {/* Responsive Filter Bar: Media Type, Resolution Filter, Quick Chips & Sort */}
+        {/* Responsive Filter Bar: Region/Language Tabs, Quality Pills & Sort */}
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
           <div className="flex flex-wrap items-center gap-1.5">
-            {/* Media Type Filter */}
-            <div className="flex items-center bg-[#090c12] p-0.5 rounded-lg border border-[#1f293d]">
-              {(['all', 'movie', 'series'] as const).map((t) => (
+            {/* Region & Media Category Tabs */}
+            <div className="flex items-center bg-[#090c12] p-0.5 rounded-lg border border-[#1f293d] flex-wrap">
+              {(
+                [
+                  { id: 'all', label: 'All Global' },
+                  {
+                    id: 'iranian',
+                    label: `Iranian Cinema & TV (ایرانی${
+                      iranianCount > 0 ? ` • ${iranianCount}` : ''
+                    })`,
+                  },
+                  { id: 'international', label: 'World & Anime' },
+                  { id: 'movie', label: 'Movies' },
+                  { id: 'series', label: 'TV Series' },
+                ] as Array<{ id: CategoryTab; label: string }>
+              ).map((tab) => (
                 <button
-                  key={t}
+                  key={tab.id}
                   type="button"
-                  onClick={() => setTypeFilter(t)}
-                  className={`px-2 py-1 rounded-md text-[11px] font-medium capitalize transition ${
-                    typeFilter === t
-                      ? 'bg-blue-600/25 text-blue-300 border border-blue-500/40'
+                  onClick={() => setCategoryTab(tab.id)}
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition ${
+                    categoryTab === tab.id
+                      ? tab.id === 'iranian'
+                        ? 'bg-emerald-600/25 text-emerald-300 border border-emerald-500/40'
+                        : 'bg-blue-600/25 text-blue-300 border border-blue-500/40'
                       : 'text-slate-400 hover:text-slate-200'
                   }`}
                 >
-                  {t === 'all' ? 'All Media' : t === 'movie' ? 'Movies' : 'TV Series'}
+                  {tab.label}
                 </button>
               ))}
             </div>
@@ -250,20 +330,20 @@ export const SearchDiscoveryView: React.FC<SearchDiscoveryViewProps> = ({
               ))}
             </div>
 
-            {/* Quick Search Suggestions on wider screens */}
-            <div className="hidden xl:flex items-center gap-1 pl-1">
+            {/* Quick Bilingual Search Suggestions */}
+            <div className="hidden 2xl:flex items-center gap-1 pl-1">
               <span className="text-[11px] text-slate-500 flex items-center gap-1 mr-0.5">
                 <Sparkles className="w-3 h-3 text-blue-400" />
                 Quick:
               </span>
               {QUICK_SUGGESTIONS.map((s) => (
                 <button
-                  key={s}
+                  key={s.label}
                   type="button"
-                  onClick={() => handleQuickTag(s)}
+                  onClick={() => handleQuickTag(s.query)}
                   className="px-2 py-0.5 rounded-md text-[11px] bg-[#141a28] hover:bg-[#1c2538] text-slate-300 border border-[#1f293d] transition"
                 >
-                  {s}
+                  {s.label}
                 </button>
               ))}
             </div>
@@ -295,12 +375,13 @@ export const SearchDiscoveryView: React.FC<SearchDiscoveryViewProps> = ({
       <div className="flex-1 overflow-y-auto p-3 lg:p-4 space-y-3.5">
         {visibleItems.length === 0 ? (
           <div className="h-64 flex flex-col items-center justify-center text-center p-6 bg-[#101520]/60 border border-[#1f293d] rounded-2xl">
-            <Search className="w-8 h-8 text-slate-600 mb-2" />
+            <Globe2 className="w-8 h-8 text-slate-600 mb-2" />
             <div className="text-sm font-semibold text-slate-300">
               No releases match the active filter
             </div>
             <p className="text-xs text-slate-500 mt-1">
-              Try switching the resolution filter to "Any Res" or searching another title.
+              Try switching to "All Global" or "Any Res", or search in English or Persian
+              (فارسی).
             </p>
           </div>
         ) : (
@@ -308,6 +389,8 @@ export const SearchDiscoveryView: React.FC<SearchDiscoveryViewProps> = ({
             const isExpanded = Boolean(expandedIds[item.id]);
             const sortedReleases = filterAndSortReleases(item.releases);
             const topSeeds = Math.max(...item.releases.map((r) => r.seeds), 0);
+            const epState = getSeriesEpState(item.id);
+            const maxSeasons = item.totalSeasons || 5;
 
             return (
               <div
@@ -339,13 +422,18 @@ export const SearchDiscoveryView: React.FC<SearchDiscoveryViewProps> = ({
                     )}
                   </div>
 
-                  {/* Title, Metadata & Synopsis */}
+                  {/* Title, Native Persian/International Title, Metadata & Synopsis */}
                   <div className="flex-1 min-w-0">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2 flex-wrap">
                         <h3 className="text-sm sm:text-base font-bold text-white truncate">
                           {item.title}
                         </h3>
+                        {item.nativeTitle && (
+                          <span className="px-2 py-0.5 rounded-md text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                            {item.nativeTitle}
+                          </span>
+                        )}
                         <span className="px-2 py-0.5 rounded-md text-xs font-mono bg-[#161e2e] text-slate-300 border border-[#232f46]">
                           {item.year}
                         </span>
@@ -353,6 +441,12 @@ export const SearchDiscoveryView: React.FC<SearchDiscoveryViewProps> = ({
                           <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
                           {item.rating.toFixed(1)}
                         </span>
+                        {item.language && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] bg-purple-500/15 text-purple-300 border border-purple-500/30">
+                            <Languages className="w-3 h-3" />
+                            {item.language}
+                          </span>
+                        )}
                         <span className="px-2 py-0.5 rounded-md text-[11px] font-mono bg-blue-500/10 text-blue-400 border border-blue-500/25">
                           {item.imdbId}
                         </span>
@@ -388,15 +482,78 @@ export const SearchDiscoveryView: React.FC<SearchDiscoveryViewProps> = ({
                       {item.synopsis}
                     </p>
 
-                    <div className="flex flex-wrap items-center gap-1.5 mt-2.5">
-                      {item.genres.map((g) => (
-                        <span
-                          key={g}
-                          className="px-2 py-0.5 rounded-md text-[11px] bg-[#090c12] text-slate-400 border border-[#1f293d]"
+                    <div className="flex flex-wrap items-center justify-between gap-2 mt-2.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {item.genres.map((g) => (
+                          <span
+                            key={g}
+                            className="px-2 py-0.5 rounded-md text-[11px] bg-[#090c12] text-slate-400 border border-[#1f293d]"
+                          >
+                            {g}
+                          </span>
+                        ))}
+                      </div>
+
+                      {/* Interactive TV Series Season & Episode Picker */}
+                      {item.type === 'series' && item.imdbId.startsWith('tt') && (
+                        <div
+                          onClick={(e) => e.stopPropagation()}
+                          className="flex items-center gap-1.5 bg-[#090c12] px-2.5 py-1 rounded-xl border border-[#1f293d] text-xs"
                         >
-                          {g}
-                        </span>
-                      ))}
+                          <Tv className="w-3.5 h-3.5 text-indigo-400" />
+                          <span className="text-[11px] text-slate-400">Episode:</span>
+                          <select
+                            value={epState.season}
+                            onChange={(e) => {
+                              const nextS = Number(e.target.value);
+                              void handleLoadEpisodeReleases(item, nextS, epState.episode);
+                            }}
+                            className="bg-[#141a28] border border-[#232f46] rounded-md px-1.5 py-0.5 text-[11px] font-mono text-slate-200 outline-none"
+                          >
+                            {Array.from({ length: maxSeasons }, (_, i) => i + 1).map((s) => (
+                              <option key={s} value={s}>
+                                S{String(s).padStart(2, '0')}
+                              </option>
+                            ))}
+                          </select>
+
+                          <select
+                            value={epState.episode}
+                            onChange={(e) => {
+                              const nextE = Number(e.target.value);
+                              void handleLoadEpisodeReleases(item, epState.season, nextE);
+                            }}
+                            className="bg-[#141a28] border border-[#232f46] rounded-md px-1.5 py-0.5 text-[11px] font-mono text-slate-200 outline-none"
+                          >
+                            {Array.from({ length: 16 }, (_, i) => i + 1).map((ep) => (
+                              <option key={ep} value={ep}>
+                                E{String(ep).padStart(2, '0')}
+                              </option>
+                            ))}
+                          </select>
+
+                          <button
+                            type="button"
+                            disabled={epState.loading}
+                            onClick={() =>
+                              void handleLoadEpisodeReleases(
+                                item,
+                                epState.season,
+                                epState.episode
+                              )
+                            }
+                            className="px-2 py-0.5 rounded-md bg-indigo-600/30 hover:bg-indigo-600/50 text-indigo-200 border border-indigo-500/40 text-[11px] font-medium flex items-center gap-1 transition"
+                            title="Load streams for selected Season & Episode"
+                          >
+                            {epState.loading ? (
+                              <Loader2 className="w-3 h-3 animate-spin" />
+                            ) : (
+                              <RefreshCw className="w-3 h-3" />
+                            )}
+                            <span>Load</span>
+                          </button>
+                        </div>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -551,20 +708,20 @@ export const SearchDiscoveryView: React.FC<SearchDiscoveryViewProps> = ({
                                         handleTriggerDownload(
                                           item,
                                           rel,
-                                          Boolean(settings.realDebridApiKey)
+                                          Boolean(settings.realDebridApiKey) && !rel.directUrl
                                         )
                                       }
                                       disabled={busyReleaseId === `${rel.id}-debrid`}
                                       className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 active:scale-[0.98] text-white text-[11px] font-semibold inline-flex items-center gap-1 shadow-sm transition"
                                       title={
-                                        settings.realDebridApiKey
-                                          ? 'Unrestrict via Real-Debrid REST API into High-Speed Direct HTTPS'
-                                          : 'Direct Multi-Segment HTTP Download via Aria2c'
+                                        rel.directUrl
+                                          ? 'Direct 16-Connection HTTPS Download via Aria2c'
+                                          : 'Unrestrict via Real-Debrid REST API into High-Speed Direct HTTPS'
                                       }
                                     >
                                       <Zap className="w-3.5 h-3.5" />
                                       <span>
-                                        {settings.realDebridApiKey ? 'Debrid' : 'Direct HTTP'}
+                                        {rel.directUrl ? 'Direct HTTP (16x)' : 'Debrid'}
                                       </span>
                                     </button>
                                   )}

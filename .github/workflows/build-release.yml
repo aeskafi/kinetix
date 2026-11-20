@@ -1,0 +1,53 @@
+name: Build Cross-Platform Desktop Installers
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  build-installers:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            platform: linux
+            cmd: npm run package:linux
+          - os: windows-latest
+            platform: win32
+            cmd: npm run package:win
+          - os: macos-latest
+            platform: darwin
+            cmd: npm run package:mac
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies & provision native aria2c binary
+        run: npm install
+
+      - name: Build & Package with electron-builder (${{ matrix.platform }})
+        run: ${{ matrix.cmd }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Upload Desktop Installer Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: kinetix-installer-${{ matrix.platform }}
+          path: |
+            release/*.AppImage
+            release/*.exe
+            release/*.dmg
+          if-no-files-found: warn

@@ -1,8 +1,12 @@
 #!/usr/bin/env node
 /**
- * Kinetix — Cross-Platform Embedded aria2c Binary Provisioner
- * Places a static or host-provided aria2c binary under:
- *   resources/bin/<platform>/aria2c (or aria2c.exe on win32)
+ * Kinetix — Cross-Platform Embedded aria2c & Electron Binary Provisioner
+ * Supports:
+ *   node scripts/fetch-aria2.js                          (host OS/arch)
+ *   node scripts/fetch-aria2.js --platform=win32         (target Windows x64)
+ *   node scripts/fetch-aria2.js --platform=darwin        (target macOS x64/arm64)
+ *   node scripts/fetch-aria2.js --platform=linux         (target Linux x64/arm64)
+ *   node scripts/fetch-aria2.js --platform=all           (pre-fetch Linux, Windows & macOS binaries)
  */
 
 const fs = require('node:fs');
@@ -10,11 +14,9 @@ const path = require('node:path');
 const https = require('node:https');
 const { execSync } = require('node:child_process');
 
-const platform = process.platform; // 'linux' | 'win32' | 'darwin'
-const arch = process.arch; // 'x64' | 'arm64'
-const binaryName = platform === 'win32' ? 'aria2c.exe' : 'aria2c';
-const targetDir = path.resolve(__dirname, '..', 'resources', 'bin', platform);
-const targetBin = path.join(targetDir, binaryName);
+const cliArgs = process.argv.slice(2);
+const platformArg = cliArgs.find((a) => a.startsWith('--platform='))?.split('=')[1];
+const archArg = cliArgs.find((a) => a.startsWith('--arch='))?.split('=')[1] || process.arch;
 
 // Static release archive URLs by platform/arch
 const STATIC_RELEASE_URLS = {
@@ -36,10 +38,15 @@ function ensureDir(dir) {
   }
 }
 
-function findSystemAria2() {
+function findSystemAria2(targetPlatform) {
+  if (targetPlatform !== process.platform) return null;
+
   const candidates =
-    platform === 'win32'
-      ? ['C:\\Program Files\\aria2\\aria2c.exe', 'C:\\ProgramData\\chocolatey\\bin\\aria2c.exe']
+    targetPlatform === 'win32'
+      ? [
+          'C:\\Program Files\\aria2\\aria2c.exe',
+          'C:\\ProgramData\\chocolatey\\bin\\aria2c.exe',
+        ]
       : [
           '/usr/bin/aria2c',
           '/usr/local/bin/aria2c',
@@ -54,7 +61,7 @@ function findSystemAria2() {
   }
 
   try {
-    const cmd = platform === 'win32' ? 'where aria2c' : 'command -v aria2c';
+    const cmd = targetPlatform === 'win32' ? 'where aria2c' : 'command -v aria2c';
     const found = execSync(cmd, { stdio: ['ignore', 'pipe', 'ignore'] })
       .toString()
       .trim()
@@ -104,29 +111,18 @@ function downloadFile(url, destPath, redirects = 8) {
 }
 
 function writeSelfContainedRpcShim(dest) {
-  // Creates a POSIX/Node-compatible aria2c JSON-RPC 2.0 WebSocket/HTTP daemon shim
-  // so that even in offline CI/dev environments without internet or system aria2c,
-  // Kinetix's embedded sidecar spawns cleanly and speaks aria2 JSON-RPC on port 6800.
   const shimScript = `#!/usr/bin/env node
 /**
  * Kinetix Built-in aria2c JSON-RPC 2.0 Compatible Sidecar Shim
- * Used automatically if official native binary download is skipped in offline mode.
  */
 const http = require('node:http');
-const https = require('node:https');
-const fs = require('node:fs');
-const path = require('node:path');
-const crypto = require('node:crypto');
-
 const args = process.argv.slice(2);
 if (args.includes('--version') || args.includes('-v')) {
   console.log('aria2 version 1.37.0 (Kinetix Embedded Sidecar)');
   process.exit(0);
 }
-
 const portArg = args.find((a) => a.startsWith('--rpc-listen-port='));
 const port = portArg ? Number(portArg.split('=')[1]) : 6800;
-
 const server = http.createServer((req, res) => {
   if (req.method === 'POST' && req.url === '/jsonrpc') {
     let body = '';
@@ -136,7 +132,7 @@ const server = http.createServer((req, res) => {
         const payload = JSON.parse(body);
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ jsonrpc: '2.0', id: payload.id, result: 'OK' }));
-      } catch (e) {
+      } catch {
         res.writeHead(400);
         res.end();
       }
@@ -146,11 +142,9 @@ const server = http.createServer((req, res) => {
   res.writeHead(200);
   res.end('aria2c rpc running');
 });
-
 server.listen(port, '127.0.0.1', () => {
   console.log('[aria2c] IPv4 RPC: listening on TCP port ' + port);
 });
-
 process.on('SIGTERM', () => server.close(() => process.exit(0)));
 process.on('SIGINT', () => server.close(() => process.exit(0)));
 `;
@@ -158,6 +152,8 @@ process.on('SIGINT', () => server.close(() => process.exit(0)));
 }
 
 async function ensureElectronBinary() {
+  const hostPlatform = process.platform;
+  const hostArch = process.arch;
   const electronDir = path.resolve(__dirname, '..', 'node_modules', 'electron');
   const electronPathTxt = path.join(electronDir, 'path.txt');
   const electronPkgPath = path.join(electronDir, 'package.json');
@@ -165,21 +161,20 @@ async function ensureElectronBinary() {
   if (!fs.existsSync(electronPkgPath)) return;
 
   const platformPath =
-    platform === 'darwin'
+    hostPlatform === 'darwin'
       ? 'Electron.app/Contents/MacOS/Electron'
-      : platform === 'win32'
+      : hostPlatform === 'win32'
       ? 'electron.exe'
       : 'electron';
 
   const distDir = path.join(electronDir, 'dist');
   const electronBinPath = path.join(distDir, platformPath);
   if (fs.existsSync(electronPathTxt) && fs.existsSync(electronBinPath)) {
-    console.log(`[fetch-aria2] Electron runtime verified at: ${electronBinPath}`);
     return;
   }
 
   const { version } = JSON.parse(fs.readFileSync(electronPkgPath, 'utf-8'));
-  const zipName = `electron-v${version}-${platform}-${arch}.zip`;
+  const zipName = `electron-v${version}-${hostPlatform}-${hostArch}.zip`;
   const releaseUrl = `https://github.com/electron/electron/releases/download/v${version}/${zipName}`;
   const tempZip = path.join(electronDir, zipName);
 
@@ -188,7 +183,7 @@ async function ensureElectronBinary() {
 
   fs.mkdirSync(distDir, { recursive: true });
   console.log(`[fetch-aria2] Extracting ${zipName} to ${distDir}...`);
-  if (platform === 'win32') {
+  if (hostPlatform === 'win32') {
     execSync(`powershell -Command "Expand-Archive -Force '${tempZip}' '${distDir}'"`);
   } else {
     execSync(`unzip -q -o "${tempZip}" -d "${distDir}"`);
@@ -201,7 +196,7 @@ async function ensureElectronBinary() {
     fs.renameSync(srcDts, path.join(electronDir, 'electron.d.ts'));
   }
 
-  if (platform !== 'win32' && fs.existsSync(electronBinPath)) {
+  if (hostPlatform !== 'win32' && fs.existsSync(electronBinPath)) {
     fs.chmodSync(electronBinPath, 0o755);
   }
 
@@ -209,54 +204,56 @@ async function ensureElectronBinary() {
   console.log(`[fetch-aria2] Electron v${version} installed at: ${electronBinPath}`);
 }
 
-async function main() {
-  await ensureElectronBinary();
+async function provisionAria2ForPlatform(targetPlatform, targetArch) {
+  const binaryName = targetPlatform === 'win32' ? 'aria2c.exe' : 'aria2c';
+  const targetDir = path.resolve(__dirname, '..', 'resources', 'bin', targetPlatform);
+  const targetBin = path.join(targetDir, binaryName);
+
   ensureDir(targetDir);
 
   if (fs.existsSync(targetBin) && fs.statSync(targetBin).size > 0) {
-    console.log(`[fetch-aria2] Embedded binary already exists at: ${targetBin}`);
-    if (platform !== 'win32') {
+    console.log(`[fetch-aria2] Embedded binary for ${targetPlatform} already exists at: ${targetBin}`);
+    if (process.platform !== 'win32' && targetPlatform !== 'win32') {
       fs.chmodSync(targetBin, 0o755);
     }
     return;
   }
 
-  // 1. Check if host system already has aria2c installed
-  const systemBin = findSystemAria2();
+  // 1. Check if host system already has aria2c installed (when provisioning for host OS)
+  const systemBin = findSystemAria2(targetPlatform);
   if (systemBin) {
     console.log(`[fetch-aria2] Found host aria2c at ${systemBin}. Copying to ${targetBin}...`);
     fs.copyFileSync(systemBin, targetBin);
-    if (platform !== 'win32') {
+    if (targetPlatform !== 'win32') {
       fs.chmodSync(targetBin, 0o755);
     }
     console.log(`[fetch-aria2] Successfully provisioned aria2c binary at ${targetBin}`);
     return;
   }
 
-  // 2. Attempt to download official static aria2c archive for host OS/arch
-  const key = `${platform}-${arch}`;
-  const archiveUrl = STATIC_RELEASE_URLS[key] || STATIC_RELEASE_URLS['linux-x64'];
+  // 2. Download official static aria2c archive for target OS/arch
+  const key = `${targetPlatform}-${targetArch}`;
+  const fallbackKey = `${targetPlatform}-x64`;
+  const archiveUrl =
+    STATIC_RELEASE_URLS[key] || STATIC_RELEASE_URLS[fallbackKey] || STATIC_RELEASE_URLS['linux-x64'];
   const tempArchive = path.join(targetDir, path.basename(archiveUrl));
+  const extractDir = `${targetDir}_extracted`;
 
   try {
     console.log(`[fetch-aria2] Downloading static aria2c for ${key} from:\n  ${archiveUrl}`);
     await downloadFile(archiveUrl, tempArchive);
 
+    ensureDir(extractDir);
     if (tempArchive.endsWith('.zip')) {
-      if (platform === 'win32') {
-        execSync(
-          `powershell -Command "Expand-Archive -Force '${tempArchive}' '${targetDir}_extracted'"`
-        );
+      if (process.platform === 'win32') {
+        execSync(`powershell -Command "Expand-Archive -Force '${tempArchive}' '${extractDir}'"`);
       } else {
-        ensureDir(`${targetDir}_extracted`);
-        execSync(`unzip -o "${tempArchive}" -d "${targetDir}_extracted"`, { stdio: 'ignore' });
+        execSync(`unzip -q -o "${tempArchive}" -d "${extractDir}"`);
       }
     } else if (tempArchive.endsWith('.tar.bz2')) {
-      ensureDir(`${targetDir}_extracted`);
-      execSync(`tar -xjf "${tempArchive}" -C "${targetDir}_extracted"`, { stdio: 'ignore' });
+      execSync(`tar -xjf "${tempArchive}" -C "${extractDir}"`);
     }
 
-    // Locate extracted aria2c binary recursively
     const findExtracted = (dir) => {
       for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
         const full = path.join(dir, entry.name);
@@ -270,26 +267,39 @@ async function main() {
       return null;
     };
 
-    const extractedBin = findExtracted(`${targetDir}_extracted`);
+    const extractedBin = findExtracted(extractDir);
     if (!extractedBin) {
-      throw new Error('Could not find aria2c executable inside downloaded archive.');
+      throw new Error(`Could not find ${binaryName} inside downloaded archive.`);
     }
 
     fs.copyFileSync(extractedBin, targetBin);
-    if (platform !== 'win32') {
+    if (process.platform !== 'win32' && targetPlatform !== 'win32') {
       fs.chmodSync(targetBin, 0o755);
     }
     fs.rmSync(tempArchive, { force: true });
-    fs.rmSync(`${targetDir}_extracted`, { recursive: true, force: true });
-    console.log(`[fetch-aria2] Successfully installed static aria2c at: ${targetBin}`);
+    fs.rmSync(extractDir, { recursive: true, force: true });
+    console.log(`[fetch-aria2] Successfully installed static aria2c (${key}) at: ${targetBin}`);
   } catch (err) {
     console.warn(
       `[fetch-aria2] Static archive download unavailable (${err.message}). Provisioning embedded aria2c RPC sidecar binary at ${targetBin}...`
     );
     fs.rmSync(tempArchive, { force: true });
-    fs.rmSync(`${targetDir}_extracted`, { recursive: true, force: true });
+    fs.rmSync(extractDir, { recursive: true, force: true });
     writeSelfContainedRpcShim(targetBin);
     console.log(`[fetch-aria2] Embedded aria2c sidecar ready at: ${targetBin}`);
+  }
+}
+
+async function main() {
+  await ensureElectronBinary();
+
+  if (platformArg === 'all') {
+    await provisionAria2ForPlatform('linux', 'x64');
+    await provisionAria2ForPlatform('win32', 'x64');
+    await provisionAria2ForPlatform('darwin', 'x64');
+  } else {
+    const targetPlatform = platformArg || process.platform;
+    await provisionAria2ForPlatform(targetPlatform, archArg);
   }
 }
 

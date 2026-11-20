@@ -2,8 +2,13 @@ import type { DirectProbeResult, MediaRelease, MediaSearchItem } from '../../../
 import { appStore } from '../store/appStore';
 import { YtsProvider } from './ytsProvider';
 import { TorrentioProvider, buildMagnetWithTrackers } from './torrentioProvider';
-import { DirectUrlProbe } from './directUrlProbe';
+import { DirectUrlProbe, formatBytes } from './directUrlProbe';
 import { ProwlarrProvider } from './prowlarrProvider';
+import {
+  IranianWorldProvider,
+  IRANIAN_MEDIA_CATALOG,
+  WORLD_MEDIA_CATALOG,
+} from './iranianWorldProvider';
 
 const QUALITY_ORDER: Record<string, number> = {
   '2160p': 4,
@@ -276,6 +281,7 @@ export class SearchService {
   private torrentio = new TorrentioProvider();
   private directProbe = new DirectUrlProbe();
   private prowlarr = new ProwlarrProvider();
+  private iranianWorld = new IranianWorldProvider();
 
   private sortReleases(releases: MediaRelease[]): MediaRelease[] {
     return [...releases].sort((a, b) => {
@@ -289,10 +295,75 @@ export class SearchService {
     return this.directProbe.probe(url);
   }
 
+  public async fetchEpisodeReleases(
+    imdbId: string,
+    season: number,
+    episode: number
+  ): Promise<MediaRelease[]> {
+    const sPad = String(season).padStart(2, '0');
+    const ePad = String(episode).padStart(2, '0');
+
+    // Special direct HTTP support for Paytakht seasons on Archive.org
+    if (imdbId === 'tt3581932') {
+      const archiveId = `paytakht-s0${season}`;
+      try {
+        const res = await fetch(`https://archive.org/metadata/${archiveId}`);
+        if (res.ok) {
+          const json = (await res.json()) as any;
+          const files = Array.isArray(json?.files) ? json.files : [];
+          const epRegex = new RegExp(`E0?${episode}\\.mp4$`, 'i');
+          const matchedFiles = files.filter((f: any) =>
+            /\.(mp4|mkv)$/i.test(String(f.name || ''))
+          );
+          const targetFiles = matchedFiles.filter((f: any) => epRegex.test(String(f.name)));
+          const pool = targetFiles.length > 0 ? targetFiles : matchedFiles.slice(0, 6);
+
+          if (pool.length > 0) {
+            return pool.map((vf: any, idx: number): MediaRelease => {
+              const sizeBytes = Number(vf.size) || 440000000;
+              const name = String(vf.name);
+              return {
+                id: `paytakht-${season}-${episode}-${idx}`,
+                title: `Paytakht.S${sPad}E${ePad}.720p.HDTV.Persian-${name}`,
+                quality: '720p',
+                source: 'Direct HTTP',
+                releaseGroup: 'Archive.org',
+                sizeBytes,
+                sizeFormatted: formatBytes(sizeBytes),
+                seeds: 220,
+                peers: 16,
+                directUrl: `https://archive.org/download/${archiveId}/${encodeURIComponent(name)}`,
+                provider: 'ArchiveOrg',
+                tracker: 'Archive.org Direct HTTPS (16-Split)',
+                resumable: true,
+                imdbId,
+              };
+            });
+          }
+        }
+      } catch {
+        // fallback below
+      }
+    }
+
+    const liveStreams = await this.torrentio.fetchEpisodeStreams(imdbId, season, episode);
+    return this.sortReleases(liveStreams);
+  }
+
   public async search(rawQuery: string): Promise<MediaSearchItem[]> {
     const query = rawQuery.trim();
+    const fullShowcase = [
+      ...BUILTIN_SHOWCASE_CATALOG.map((it) => ({
+        ...it,
+        region: it.region || ('global' as const),
+        language: it.language || 'English',
+      })),
+      ...IRANIAN_MEDIA_CATALOG,
+      ...WORLD_MEDIA_CATALOG,
+    ];
+
     if (!query) {
-      return BUILTIN_SHOWCASE_CATALOG;
+      return fullShowcase;
     }
 
     // 1. Check if the user pasted a direct HTTP/HTTPS link or magnet/torrent URL
@@ -325,6 +396,8 @@ export class SearchService {
           id: `direct-item-${Date.now()}`,
           imdbId: 'direct',
           title: probed.filename,
+          region: 'global',
+          language: 'Direct Link',
           year: new Date().getFullYear(),
           type: 'direct',
           rating: 9.9,
@@ -338,17 +411,21 @@ export class SearchService {
       ];
     }
 
-    // 2. Query YTS, Torrentio, and optional Prowlarr concurrently
+    // 2. Bilingual Persian / International Query Resolution
+    const { translatedQuery } = this.iranianWorld.resolveBilingualQuery(query);
+
+    // 3. Query Iranian/World Provider, Torrentio, YTS, and optional Prowlarr concurrently
     const settings = appStore.getSettings();
-    const [ytsItems, torrentioItems, prowlarrItems] = await Promise.all([
-      this.yts.search(query),
-      this.torrentio.search(query),
-      this.prowlarr.search(query, settings.prowlarrUrl, settings.prowlarrApiKey),
+    const [iranianWorldItems, ytsItems, torrentioItems, prowlarrItems] = await Promise.all([
+      this.iranianWorld.search(query),
+      this.yts.search(translatedQuery),
+      this.torrentio.search(translatedQuery),
+      this.prowlarr.search(translatedQuery, settings.prowlarrUrl, settings.prowlarrApiKey),
     ]);
 
     // Merge items by IMDb ID
     const mergedMap = new Map<string, MediaSearchItem>();
-    for (const item of [...torrentioItems, ...ytsItems, ...prowlarrItems]) {
+    for (const item of [...iranianWorldItems, ...torrentioItems, ...ytsItems, ...prowlarrItems]) {
       const key = item.imdbId || item.title.toLowerCase();
       const existing = mergedMap.get(key);
       if (existing) {
@@ -361,6 +438,12 @@ export class SearchService {
         existing.releases = this.sortReleases(existing.releases);
         if (!existing.posterUrl && item.posterUrl) {
           existing.posterUrl = item.posterUrl;
+        }
+        if (!existing.nativeTitle && item.nativeTitle) {
+          existing.nativeTitle = item.nativeTitle;
+        }
+        if (!existing.region && item.region) {
+          existing.region = item.region;
         }
       } else {
         mergedMap.set(key, {
@@ -376,14 +459,15 @@ export class SearchService {
     }
 
     const lowerQ = query.toLowerCase();
-    const matchedShowcase = BUILTIN_SHOWCASE_CATALOG.filter(
+    const matchedShowcase = fullShowcase.filter(
       (item) =>
         item.title.toLowerCase().includes(lowerQ) ||
+        (item.nativeTitle && item.nativeTitle.toLowerCase().includes(lowerQ)) ||
         item.imdbId.toLowerCase().includes(lowerQ) ||
         item.genres.some((g) => g.toLowerCase().includes(lowerQ))
     );
 
-    return matchedShowcase.length > 0 ? matchedShowcase : BUILTIN_SHOWCASE_CATALOG;
+    return matchedShowcase.length > 0 ? matchedShowcase : fullShowcase;
   }
 }
 

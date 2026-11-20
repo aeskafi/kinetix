@@ -1,6 +1,13 @@
 export type MediaType = 'movie' | 'series' | 'direct';
 export type ReleaseQuality = '2160p' | '1080p' | '720p' | '480p' | 'Unknown';
-export type SearchProviderName = 'YTS' | 'Torrentio' | 'DirectProbe' | 'Prowlarr';
+export type MediaRegion = 'global' | 'iranian' | 'international';
+export type SearchProviderName =
+  | 'YTS'
+  | 'Torrentio'
+  | 'DirectProbe'
+  | 'Prowlarr'
+  | 'ArchiveOrg'
+  | 'IranianCatalog';
 
 export interface MediaRelease {
   id: string;
@@ -25,12 +32,16 @@ export interface MediaSearchItem {
   id: string;
   imdbId: string;
   title: string;
+  nativeTitle?: string; // e.g., Persian / Korean / Japanese original title
+  language?: string; // e.g., 'Persian (فارسی)', 'English', 'Korean', 'German'
+  region?: MediaRegion;
   year: number;
   type: MediaType;
   rating: number;
   posterUrl: string;
   synopsis: string;
   genres: string[];
+  totalSeasons?: number;
   releases: MediaRelease[];
 }
 
@@ -197,11 +208,17 @@ export interface KinetixElectronAPI {
   pauseAllDownloads: () => Promise<boolean>;
   resumeAllDownloads: () => Promise<boolean>;
   removeDownload: (gid: string, deleteFiles?: boolean) => Promise<boolean>;
+  clearCompletedDownloads: () => Promise<boolean>;
   setSpeedLimit: (payload: SpeedLimitPayload) => Promise<boolean>;
   getDownloads: () => Promise<TelemetryBroadcast>;
 
   // Search & Link Resolution
   searchMedia: (query: string) => Promise<MediaSearchItem[]>;
+  fetchEpisodeReleases: (
+    imdbId: string,
+    season: number,
+    episode: number
+  ) => Promise<MediaRelease[]>;
   probeDirectUrl: (url: string) => Promise<DirectProbeResult>;
   resolveRealDebrid: (magnetOrUrl: string) => Promise<{ directUrl: string; filename: string; sizeBytes: number }>;
 

@@ -23,6 +23,8 @@ const kinetixApi: KinetixElectronAPI = {
     ipcRenderer.invoke('download:resumeAll'),
   removeDownload: (gid: string, deleteFiles?: boolean) =>
     ipcRenderer.invoke('download:remove', gid, deleteFiles),
+  clearCompletedDownloads: () =>
+    ipcRenderer.invoke('download:clearCompleted'),
   setSpeedLimit: (payload: SpeedLimitPayload) =>
     ipcRenderer.invoke('download:setSpeedLimit', payload),
   getDownloads: () =>
@@ -31,6 +33,8 @@ const kinetixApi: KinetixElectronAPI = {
   // Search & Link Resolution
   searchMedia: (query: string) =>
     ipcRenderer.invoke('search:query', query),
+  fetchEpisodeReleases: (imdbId: string, season: number, episode: number) =>
+    ipcRenderer.invoke('search:episodeReleases', imdbId, season, episode),
   probeDirectUrl: (url: string) =>
     ipcRenderer.invoke('search:probeUrl', url),
   resolveRealDebrid: (magnetOrUrl: string) =>

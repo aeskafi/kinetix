@@ -39,6 +39,7 @@ interface DownloadQueueTableProps {
   onTogglePauseResume: (task: DownloadTaskItem) => void;
   onOpenTaskFolder: (task: DownloadTaskItem) => void;
   onRemoveTask: (task: DownloadTaskItem, deleteFiles?: boolean) => void;
+  onClearCompleted: () => void;
   onSwitchToSearch: () => void;
   onOpenAddModal: () => void;
   settings: AppSettings;
@@ -75,6 +76,7 @@ export const DownloadQueueTable: React.FC<DownloadQueueTableProps> = ({
   onTogglePauseResume,
   onOpenTaskFolder,
   onRemoveTask,
+  onClearCompleted,
   onSwitchToSearch,
   onOpenAddModal,
   settings,
@@ -291,6 +293,16 @@ export const DownloadQueueTable: React.FC<DownloadQueueTableProps> = ({
           </div>
 
           <div className="flex items-center gap-3 text-[11px] text-slate-400 font-mono tabular-nums">
+            {counts.completed > 0 && (
+              <button
+                type="button"
+                onClick={onClearCompleted}
+                className="px-2.5 py-1 rounded-lg bg-[#141a28] hover:bg-[#1f293d] text-slate-300 border border-[#1f293d] font-sans text-xs font-medium transition"
+                title="Remove completed items from queue list (keeps downloaded files on disk)"
+              >
+                Clear Completed ({counts.completed})
+              </button>
+            )}
             <span>
               Showing <strong className="text-slate-200">{sortedTasks.length}</strong> of{' '}
               {tasks.length} tasks

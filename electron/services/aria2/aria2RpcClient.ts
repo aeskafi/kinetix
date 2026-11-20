@@ -712,6 +712,16 @@ export class Aria2Controller {
     return true;
   }
 
+  public async clearCompleted(): Promise<boolean> {
+    await this.callRpc('aria2.purgeDownloadResult');
+    for (const [gid, task] of Object.entries(appStore.getTasks())) {
+      if (task.status === 'complete' || task.status === 'removed') {
+        appStore.removeTask(gid);
+      }
+    }
+    return true;
+  }
+
   public async setSpeedLimit(payload: SpeedLimitPayload): Promise<boolean> {
     const limitStr = payload.globalLimitKbps > 0 ? `${payload.globalLimitKbps}K` : '0';
     await this.callRpc('aria2.changeGlobalOption', [

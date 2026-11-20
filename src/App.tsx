@@ -385,6 +385,10 @@ export const App: React.FC = () => {
             onRemoveTask={(task, deleteFiles) =>
               void window.kinetix.removeDownload(task.gid, deleteFiles)
             }
+            onClearCompleted={() => {
+              void window.kinetix.clearCompletedDownloads();
+              pushToast('Cleared Completed Tasks', 'Downloaded video & subtitle files kept on disk');
+            }}
             onSwitchToSearch={() => setActiveView('search')}
             onOpenAddModal={() => setIsAddModalOpen(true)}
             settings={settings}

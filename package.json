@@ -8,7 +8,12 @@
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
     "package": "npm run build && electron-builder",
+    "package:linux": "node scripts/fetch-aria2.js --platform=linux && npm run build && electron-builder --linux AppImage",
+    "package:win": "node scripts/fetch-aria2.js --platform=win32 && npm run build && electron-builder --win nsis",
+    "package:mac": "node scripts/fetch-aria2.js --platform=darwin && npm run build && electron-builder --mac dmg",
     "fetch-aria2": "node scripts/fetch-aria2.js",
+    "fetch-aria2:all": "node scripts/fetch-aria2.js --platform=all",
+    "generate-icons": "node scripts/generate-icons.js",
     "postinstall": "node scripts/fetch-aria2.js"
   },
   "allowScripts": {

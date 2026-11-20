@@ -74,8 +74,14 @@ export class TorrentioProvider {
     }
   }
 
-  private async fetchStreamsForImdb(imdbId: string, type: MediaType): Promise<MediaRelease[]> {
-    const streamTarget = type === 'series' ? `series/${imdbId}:1:1` : `movie/${imdbId}`;
+  private async fetchStreamsForImdb(
+    imdbId: string,
+    type: MediaType,
+    season = 1,
+    episode = 1
+  ): Promise<MediaRelease[]> {
+    const streamTarget =
+      type === 'series' ? `series/${imdbId}:${season}:${episode}` : `movie/${imdbId}`;
     const url = `${this.torrentioBase}/${streamTarget}.json`;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 6500);
@@ -141,6 +147,14 @@ export class TorrentioProvider {
     } finally {
       clearTimeout(timer);
     }
+  }
+
+  public async fetchEpisodeStreams(
+    imdbId: string,
+    season: number,
+    episode: number
+  ): Promise<MediaRelease[]> {
+    return this.fetchStreamsForImdb(imdbId, 'series', season, episode);
   }
 
   public async search(query: string): Promise<MediaSearchItem[]> {

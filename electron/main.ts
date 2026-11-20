@@ -93,6 +93,10 @@ function registerIpcHandlers(): void {
     return aria2Controller.removeDownload(gid, deleteFiles);
   });
 
+  ipcMain.handle('download:clearCompleted', async () => {
+    return aria2Controller.clearCompleted();
+  });
+
   ipcMain.handle('download:setSpeedLimit', async (_event, payload: SpeedLimitPayload) => {
     return aria2Controller.setSpeedLimit(payload);
   });
@@ -105,6 +109,13 @@ function registerIpcHandlers(): void {
   ipcMain.handle('search:query', async (_event, query: string) => {
     return searchService.search(query);
   });
+
+  ipcMain.handle(
+    'search:episodeReleases',
+    async (_event, imdbId: string, season: number, episode: number) => {
+      return searchService.fetchEpisodeReleases(imdbId, season, episode);
+    }
+  );
 
   ipcMain.handle('search:probeUrl', async (_event, url: string) => {
     return searchService.probeUrl(url);
