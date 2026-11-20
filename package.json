@@ -40,6 +40,7 @@
   "build": {
     "appId": "com.kinetix.mediamanager",
     "productName": "Kinetix",
+    "icon": "resources/icon.png",
     "directories": {
       "output": "release"
     },
@@ -54,20 +55,27 @@
         "filter": [
           "**/*"
         ]
+      },
+      {
+        "from": "resources/icon.png",
+        "to": "icon.png"
       }
     ],
     "linux": {
+      "icon": "resources/icon.png",
       "target": [
         "AppImage"
       ],
       "category": "Network;FileTransfer;AudioVideo;"
     },
     "win": {
+      "icon": "resources/icon.ico",
       "target": [
         "nsis"
       ]
     },
     "mac": {
+      "icon": "resources/icon.png",
       "target": [
         "dmg"
       ],

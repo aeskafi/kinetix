@@ -81,10 +81,12 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
     <header className="min-h-14 bg-[#101520] border-b border-[#1f293d] px-3 lg:px-4 py-1.5 flex flex-wrap items-center justify-between gap-2 shrink-0 shadow-sm">
       {/* Left: Brand & Primary View Switcher */}
       <div className="flex items-center gap-2.5 lg:gap-3">
-        <div className="flex items-center gap-2 pr-2.5 border-r border-[#1f293d]">
-          <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-blue-500 via-blue-600 to-indigo-700 flex items-center justify-center shadow-md shadow-blue-500/20 ring-1 ring-white/15">
-            <Download className="w-4 h-4 text-white" />
-          </div>
+        <div className="flex items-center gap-2.5 pr-2.5 border-r border-[#1f293d]">
+          <img
+            src="/icon.svg"
+            alt="Kinetix Logo"
+            className="w-8 h-8 rounded-lg shadow-md shadow-blue-500/20 shrink-0"
+          />
           <div className="leading-tight">
             <div className="text-xs lg:text-sm font-extrabold tracking-tight text-white flex items-center gap-1.5">
               KINETIX

@@ -24,6 +24,20 @@ if (process.platform === 'linux' && !process.env.FONTCONFIG_FILE) {
 let mainWindow: BrowserWindow | null = null;
 let isQuitting = false;
 
+function resolveAppIconPath(): string | undefined {
+  const candidates = [
+    path.resolve(process.cwd(), 'resources', 'icon.png'),
+    path.join(__dirname, '../public/icon.png'),
+    process.resourcesPath ? path.join(process.resourcesPath, 'icon.png') : '',
+  ];
+  for (const candidate of candidates) {
+    if (candidate && fs.existsSync(candidate)) {
+      return candidate;
+    }
+  }
+  return undefined;
+}
+
 function createMainWindow(): void {
   mainWindow = new BrowserWindow({
     width: 1440,
@@ -32,6 +46,7 @@ function createMainWindow(): void {
     minHeight: 600,
     backgroundColor: '#0b0e14',
     title: 'Kinetix — Media Search, Download & Auto-Subtitle Manager',
+    icon: resolveAppIconPath(),
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
