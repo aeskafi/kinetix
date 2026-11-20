@@ -49,23 +49,46 @@ export class Aria2Sidecar {
     return `http://127.0.0.1:${this.rpcPort}/jsonrpc`;
   }
 
-  public resolveBinaryPath(): string {
+  public resolveBinaryPath(): { command: string; isNodeShim: boolean } {
     const platform = process.platform;
     const binName = platform === 'win32' ? 'aria2c.exe' : 'aria2c';
 
-    if (app?.isPackaged && process.resourcesPath) {
-      const packagedPath = path.join(process.resourcesPath, 'bin', platform, binName);
-      if (fs.existsSync(packagedPath)) {
-        return packagedPath;
+    // On macOS/Linux, check if a native system/Homebrew aria2c binary is available
+    if (platform === 'darwin') {
+      for (const sysCandidate of ['/opt/homebrew/bin/aria2c', '/usr/local/bin/aria2c']) {
+        if (fs.existsSync(sysCandidate)) {
+          return { command: sysCandidate, isNodeShim: false };
+        }
       }
     }
 
-    const devPath = path.resolve(process.cwd(), 'resources', 'bin', platform, binName);
-    if (fs.existsSync(devPath)) {
-      return devPath;
+    let resolvedPath = binName;
+    if (app?.isPackaged && process.resourcesPath) {
+      const packagedPath = path.join(process.resourcesPath, 'bin', platform, binName);
+      if (fs.existsSync(packagedPath)) {
+        resolvedPath = packagedPath;
+      }
+    } else {
+      const devPath = path.resolve(process.cwd(), 'resources', 'bin', platform, binName);
+      if (fs.existsSync(devPath)) {
+        resolvedPath = devPath;
+      }
     }
 
-    return binName;
+    // Detect if the resolved file is our embedded Node.js RPC shim script
+    let isNodeShim = false;
+    try {
+      if (fs.existsSync(resolvedPath)) {
+        const head = fs.readFileSync(resolvedPath).subarray(0, 64).toString('utf8');
+        if (head.startsWith('#!/usr/bin/env node')) {
+          isNodeShim = true;
+        }
+      }
+    } catch {
+      // ignore
+    }
+
+    return { command: resolvedPath, isNodeShim };
   }
 
   private cleanupOrphanedAria2(): void {
@@ -142,7 +165,7 @@ export class Aria2Sidecar {
     if (this.child) return;
 
     this.rpcPort = await this.resolveAvailablePort(6800);
-    const binaryPath = this.resolveBinaryPath();
+    const { command: binaryPath, isNodeShim } = this.resolveBinaryPath();
     const settings = appStore.getSettings();
     const sessionFile = appStore.getSessionFilePath();
 
@@ -175,9 +198,16 @@ export class Aria2Sidecar {
     ];
 
     try {
-      this.child = spawn(binaryPath, args, {
+      const spawnCmd = isNodeShim ? process.execPath : binaryPath;
+      const spawnArgs = isNodeShim ? [binaryPath, ...args] : args;
+      const spawnEnv = isNodeShim
+        ? { ...process.env, ELECTRON_RUN_AS_NODE: '1' }
+        : { ...process.env };
+
+      this.child = spawn(spawnCmd, spawnArgs, {
         stdio: ['ignore', 'pipe', 'pipe'],
         windowsHide: true,
+        env: spawnEnv,
       });
 
       this.child.stdout?.on('data', (chunk: Buffer) => {
