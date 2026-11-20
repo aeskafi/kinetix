@@ -83,7 +83,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
       <div className="flex items-center gap-2.5 lg:gap-3">
         <div className="flex items-center gap-2.5 pr-2.5 border-r border-[#1f293d]">
           <img
-            src="/icon.svg"
+            src="./icon.svg"
             alt="Kinetix Logo"
             className="w-8 h-8 rounded-lg shadow-md shadow-blue-500/20 shrink-0"
           />
