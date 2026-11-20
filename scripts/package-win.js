@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 /**
- * Kinetix — Standalone Windows Packager (NSIS Installer & Portable Zip)
+ * Kinetix — Standalone Windows Packager (NSIS Setup .exe & Portable .zip)
  * - Provisions the 100% static 64-bit Windows aria2c.exe binary (resources/bin/win32/aria2c.exe)
- * - On Windows hosts (or Linux/macOS with Wine installed): builds both NSIS Setup .exe and Portable .zip
- * - On Linux/macOS hosts without Wine: builds the complete standalone Windows .zip bundle
- *   (containing Kinetix.exe + resources/bin/win32/aria2c.exe)
+ * - On Windows hosts (or Linux/macOS with Wine installed): builds both NSIS Setup (.exe) and Portable (.zip)
+ * - On Linux hosts without Wine installed: passes `--win zip --x64 -c.win.signAndEditExecutable=false`
+ *   to build the complete standalone Windows package `release/Kinetix-1.0.0-win.zip` (and `release/win-unpacked/Kinetix.exe`)
+ *   without requiring Wine!
  */
 
 const path = require('node:path');
@@ -32,15 +33,17 @@ function main() {
   execSync('npm run build', { cwd: rootDir, stdio: 'inherit' });
 
   const wineAvailable = hasWine();
-  const targets = wineAvailable ? 'nsis zip' : 'zip';
+  const cmd = wineAvailable
+    ? 'npx electron-builder --win nsis zip --x64'
+    : 'npx electron-builder --win zip --x64 -c.win.signAndEditExecutable=false';
 
   if (!wineAvailable) {
     console.log(
-      `[package:win] Host OS is ${process.platform} without Wine installed. Building standalone Windows portable .zip package...`
+      `[package:win] Host OS is ${process.platform} (without Wine). Building standalone Windows portable package (release/Kinetix-1.0.0-win.zip)...`
     );
   }
 
-  execSync(`npx electron-builder --win ${targets} --x64`, {
+  execSync(cmd, {
     cwd: rootDir,
     stdio: 'inherit',
   });
