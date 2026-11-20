@@ -424,6 +424,10 @@ export class Aria2Controller {
     if (!hasRunning && tasks.length > 0) {
       if (process.platform === 'linux') {
         exec('systemctl suspend || true');
+      } else if (process.platform === 'darwin') {
+        exec('pmset sleepnow || true');
+      } else if (process.platform === 'win32') {
+        exec('rundll32.exe powrprof.dll,SetSuspendState 0,1,0');
       }
     }
   }

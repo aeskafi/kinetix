@@ -17,6 +17,7 @@ const { execSync } = require('node:child_process');
 const cliArgs = process.argv.slice(2);
 const platformArg = cliArgs.find((a) => a.startsWith('--platform='))?.split('=')[1];
 const archArg = cliArgs.find((a) => a.startsWith('--arch='))?.split('=')[1] || process.arch;
+const forceDownload = cliArgs.includes('--force');
 
 // Static release archive / standalone binary URLs by platform/arch
 const STATIC_RELEASE_URLS = {
@@ -25,7 +26,7 @@ const STATIC_RELEASE_URLS = {
   'linux-arm64':
     'https://github.com/abcfy2/aria2-static-build/releases/download/1.37.0/aria2-aarch64-linux-musl_static.zip',
   'win32-x64':
-    'https://github.com/aria2/aria2/releases/download/release-1.37.0/aria2-1.37.0-win-64bit-build1.zip',
+    'https://github.com/abcfy2/aria2-static-build/releases/download/1.37.0/aria2-x86_64-w64-mingw32_static.zip',
   'darwin-x64':
     'https://raw.githubusercontent.com/agalwood/Motrix/master/extra/darwin/x64/engine/aria2c',
   'darwin-arm64':
@@ -344,27 +345,34 @@ async function provisionAria2ForPlatform(targetPlatform, targetArch) {
 
   ensureDir(targetDir);
 
-  if (fs.existsSync(targetBin) && fs.statSync(targetBin).size > 0) {
-    console.log(`[fetch-aria2] Embedded binary for ${targetPlatform} already exists at: ${targetBin}`);
+  // If existing binary is dynamically linked to Linuxbrew or is a small Node shim, replace with static binary
+  let shouldReplace = forceDownload;
+  if (!shouldReplace && fs.existsSync(targetBin)) {
+    const stat = fs.statSync(targetBin);
+    if (stat.size < 50000) {
+      shouldReplace = true; // Replace small Node shim with real static binary
+    } else if (targetPlatform === 'linux' && process.platform === 'linux') {
+      try {
+        const fileInfo = execSync(`file "${targetBin}"`, { encoding: 'utf8' });
+        if (fileInfo.includes('linuxbrew') || fileInfo.includes('dynamically linked')) {
+          console.log('[fetch-aria2] Replacing dynamically-linked Linux binary with 100% static musl binary...');
+          shouldReplace = true;
+        }
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  if (!shouldReplace && fs.existsSync(targetBin) && fs.statSync(targetBin).size > 0) {
+    console.log(`[fetch-aria2] Standalone binary for ${targetPlatform} verified at: ${targetBin}`);
     if (process.platform !== 'win32' && targetPlatform !== 'win32') {
       fs.chmodSync(targetBin, 0o755);
     }
     return;
   }
 
-  // 1. Check if host system already has aria2c installed (when provisioning for host OS)
-  const systemBin = findSystemAria2(targetPlatform);
-  if (systemBin) {
-    console.log(`[fetch-aria2] Found host aria2c at ${systemBin}. Copying to ${targetBin}...`);
-    fs.copyFileSync(systemBin, targetBin);
-    if (targetPlatform !== 'win32') {
-      fs.chmodSync(targetBin, 0o755);
-    }
-    console.log(`[fetch-aria2] Successfully provisioned aria2c binary at ${targetBin}`);
-    return;
-  }
-
-  // 2. Download official static aria2c archive or standalone binary for target OS/arch
+  // 1. Download official 100% static aria2c archive or standalone binary for target OS/arch
   const key = `${targetPlatform}-${targetArch}`;
   const fallbackKey = `${targetPlatform}-x64`;
   const archiveUrl =
@@ -377,7 +385,7 @@ async function provisionAria2ForPlatform(targetPlatform, targetArch) {
   const extractDir = `${targetDir}_extracted`;
 
   try {
-    console.log(`[fetch-aria2] Downloading standalone aria2c for ${key} from:\n  ${archiveUrl}`);
+    console.log(`[fetch-aria2] Downloading standalone static aria2c for ${key} from:\n  ${archiveUrl}`);
     await downloadFile(archiveUrl, tempArchive);
 
     if (!isArchive) {
@@ -426,11 +434,21 @@ async function provisionAria2ForPlatform(targetPlatform, targetArch) {
     fs.rmSync(extractDir, { recursive: true, force: true });
     console.log(`[fetch-aria2] Successfully installed static aria2c (${key}) at: ${targetBin}`);
   } catch (err) {
-    console.warn(
-      `[fetch-aria2] Static archive download unavailable (${err.message}). Provisioning embedded aria2c RPC sidecar binary at ${targetBin}...`
-    );
+    console.warn(`[fetch-aria2] Static archive download unavailable (${err.message}).`);
     fs.rmSync(tempArchive, { force: true });
     fs.rmSync(extractDir, { recursive: true, force: true });
+
+    // 2. Offline fallback: check if host system has aria2c installed
+    const systemBin = findSystemAria2(targetPlatform);
+    if (systemBin) {
+      console.log(`[fetch-aria2] Using host aria2c at ${systemBin} -> ${targetBin}`);
+      fs.copyFileSync(systemBin, targetBin);
+      if (targetPlatform !== 'win32') {
+        fs.chmodSync(targetBin, 0o755);
+      }
+      return;
+    }
+
     writeSelfContainedRpcShim(targetBin);
     console.log(`[fetch-aria2] Embedded aria2c sidecar ready at: ${targetBin}`);
   }

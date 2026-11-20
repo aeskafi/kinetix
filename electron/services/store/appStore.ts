@@ -15,9 +15,28 @@ export class AppStore {
   private data: PersistedSchema;
 
   constructor() {
-    const userDataDir = app?.isReady()
-      ? app.getPath('userData')
-      : path.join(os.homedir(), '.config', 'kinetix');
+    let userDataDir = path.join(os.homedir(), '.config', 'kinetix');
+    if (process.platform === 'win32') {
+      userDataDir = path.join(
+        process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming'),
+        'Kinetix'
+      );
+    } else if (process.platform === 'darwin') {
+      userDataDir = path.join(
+        os.homedir(),
+        'Library',
+        'Application Support',
+        'Kinetix'
+      );
+    } else {
+      try {
+        if (app?.isReady()) {
+          userDataDir = app.getPath('userData');
+        }
+      } catch {
+        // use ~/.config/kinetix
+      }
+    }
 
     if (!fs.existsSync(userDataDir)) {
       fs.mkdirSync(userDataDir, { recursive: true });
