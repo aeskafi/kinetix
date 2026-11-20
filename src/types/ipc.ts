@@ -160,7 +160,10 @@ export interface SubtitleDownloadPayload {
   videoFilePath: string;
 }
 
+export type ThemeMode = 'dark' | 'light' | 'system';
+
 export interface AppSettings {
+  theme?: ThemeMode;
   downloadDir: string;
   maxConnectionsPerServer: number;
   splitSegments: number;

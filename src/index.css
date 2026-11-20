@@ -3,8 +3,26 @@
 @tailwind utilities;
 
 @layer base {
+  :root {
+    --kx-bg: #090c12;
+    --kx-panel: #101520;
+    --kx-card: #141a28;
+    --kx-border: #1f293d;
+    --kx-text: #f1f5f9;
+  }
+
+  html.light {
+    --kx-bg: #f1f5f9;
+    --kx-panel: #ffffff;
+    --kx-card: #f8fafc;
+    --kx-border: #cbd5e1;
+    --kx-text: #0f172a;
+  }
+
   body {
-    @apply bg-[#090c12] text-slate-100 select-none antialiased;
+    background-color: var(--kx-bg);
+    color: var(--kx-text);
+    @apply select-none antialiased transition-colors duration-150;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   }
 
@@ -16,24 +34,195 @@
 
 @layer utilities {
   .kinetix-glass {
-    background: rgba(17, 22, 33, 0.88);
+    background: rgba(17, 22, 33, 0.9);
     backdrop-filter: blur(12px);
+  }
+
+  html.light .kinetix-glass {
+    background: rgba(255, 255, 255, 0.94);
+    backdrop-filter: blur(12px);
+    box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.12);
   }
 
   .kinetix-stripe-active {
     background-image: linear-gradient(
       45deg,
-      rgba(255, 255, 255, 0.12) 25%,
+      rgba(255, 255, 255, 0.16) 25%,
       transparent 25%,
       transparent 50%,
-      rgba(255, 255, 255, 0.12) 50%,
-      rgba(255, 255, 255, 0.12) 75%,
+      rgba(255, 255, 255, 0.16) 50%,
+      rgba(255, 255, 255, 0.16) 75%,
       transparent 75%,
       transparent
     );
     background-size: 1rem 1rem;
     animation: kinetix-progress-stripes 1s linear infinite;
   }
+}
+
+/* ============================================================================
+   High-Contrast Daylight (Light Mode) Theme Engine
+   Maps Kinetix's dark IDM surfaces & pastel telemetry badges to crisp,
+   glare-free daylight slate surfaces and WCAG AA/AAA ink contrasts.
+   ============================================================================ */
+
+/* 1. Primary Canvas & Recessed Surfaces */
+html.light .bg-\[\#090c12\],
+html.light .bg-\[\#0b0e14\],
+html.light .bg-\[\#0b0f17\],
+html.light .bg-\[\#0b0f17\]\/95,
+html.light .bg-\[\#0c1018\],
+html.light .bg-\[\#0d111a\],
+html.light .bg-\[\#0d121b\] {
+  background-color: #f1f5f9 !important;
+}
+
+/* 2. Elevated Panels, Cards, Modals & Sticky Headers */
+html.light .bg-\[\#101520\],
+html.light .bg-\[\#101520\]\/80,
+html.light .bg-\[\#101520\]\/60,
+html.light .bg-\[\#111621\] {
+  background-color: #ffffff !important;
+}
+
+/* 3. Interactive Secondary Buttons & Chips */
+html.light .bg-\[\#141a28\],
+html.light .bg-\[\#141b29\],
+html.light .bg-\[\#161c2a\],
+html.light .bg-\[\#161e2e\],
+html.light .bg-slate-800,
+html.light .bg-slate-800\/90,
+html.light .bg-slate-700\/50 {
+  background-color: #e2e8f0 !important;
+}
+
+/* 4. Hover States for Rows & Buttons */
+html.light .hover\:bg-\[\#121826\]:hover,
+html.light .hover\:bg-\[\#131926\]:hover,
+html.light .hover\:bg-\[\#141b29\]:hover,
+html.light .hover\:bg-\[\#141c2c\]:hover,
+html.light .hover\:bg-\[\#151c2b\]:hover,
+html.light .hover\:bg-\[\#161c2a\]:hover,
+html.light .hover\:bg-\[\#161c2a\]\/60:hover,
+html.light .hover\:bg-\[\#161c2a\]\/70:hover,
+html.light .hover\:bg-\[\#161e2e\]:hover,
+html.light .hover\:bg-\[\#1c2538\]:hover,
+html.light .hover\:bg-\[\#1e293f\]:hover,
+html.light .hover\:bg-\[\#1f293d\]:hover,
+html.light .hover\:bg-\[\#222e47\]:hover,
+html.light .group:hover .group-hover\:bg-\[\#141c2c\]\/95 {
+  background-color: #e2e8f0 !important;
+}
+
+html.light .hover\:bg-red-950\/60:hover,
+html.light .bg-red-950\/50 {
+  background-color: #fee2e2 !important;
+}
+
+html.light .hover\:bg-purple-950\/60:hover,
+html.light .hover\:bg-purple-950\/70:hover,
+html.light .bg-purple-950\/20,
+html.light .bg-purple-950\/30 {
+  background-color: #f3e8ff !important;
+}
+
+/* 5. Crisp Borders & Table Dividers */
+html.light .border-\[\#1f293d\],
+html.light .border-\[\#222b3d\],
+html.light .border-\[\#222d42\],
+html.light .border-\[\#232f46\],
+html.light .border-\[\#25324a\],
+html.light .border-slate-600 {
+  border-color: #cbd5e1 !important;
+}
+
+html.light .hover\:border-\[\#2c3a57\]:hover {
+  border-color: #94a3b8 !important;
+}
+
+html.light .divide-\[\#151d2c\] > :not([hidden]) ~ :not([hidden]),
+html.light .divide-\[\#161f30\] > :not([hidden]) ~ :not([hidden]),
+html.light .divide-\[\#182030\] > :not([hidden]) ~ :not([hidden]),
+html.light .divide-\[\#1a2232\] > :not([hidden]) ~ :not([hidden]) {
+  border-color: #e2e8f0 !important;
+}
+
+/* 6. High-Contrast Typography for Easy Daylight Reading */
+html.light .text-white,
+html.light .text-slate-100,
+html.light .text-slate-200 {
+  color: #0f172a !important;
+}
+
+html.light .text-slate-300 {
+  color: #1e293b !important;
+}
+
+html.light .text-slate-400 {
+  color: #475569 !important;
+}
+
+html.light .text-slate-500 {
+  color: #64748b !important;
+}
+
+/* Keep white text inside solid primary CTA buttons & brand badges */
+html.light .bg-blue-600,
+html.light .bg-blue-600 span,
+html.light .bg-emerald-600,
+html.light .bg-emerald-600 span,
+html.light .bg-purple-600,
+html.light .bg-purple-600 span,
+html.light .bg-amber-600,
+html.light .bg-amber-600 span,
+html.light .from-blue-600,
+html.light .from-blue-600 span,
+html.light .from-blue-500,
+html.light .from-blue-500 svg {
+  color: #ffffff !important;
+}
+
+/* 7. Accessible Semantic Badge Colors in Light Mode */
+html.light .text-emerald-300,
+html.light .text-emerald-400 {
+  color: #047857 !important;
+}
+
+html.light .text-blue-300,
+html.light .text-blue-400 {
+  color: #1d4ed8 !important;
+}
+
+html.light .text-purple-200,
+html.light .text-purple-300,
+html.light .text-purple-400 {
+  color: #6d28d9 !important;
+}
+
+html.light .text-amber-300,
+html.light .text-amber-400 {
+  color: #b45309 !important;
+}
+
+html.light .text-indigo-200,
+html.light .text-indigo-300 {
+  color: #4338ca !important;
+}
+
+html.light .text-cyan-300,
+html.light .text-cyan-400 {
+  color: #0e7490 !important;
+}
+
+html.light .text-red-200,
+html.light .text-red-300,
+html.light .text-red-400 {
+  color: #b91c1c !important;
+}
+
+/* SVG Chart Gridlines in Light Mode */
+html.light svg line {
+  stroke: #cbd5e1 !important;
 }
 
 @keyframes kinetix-progress-stripes {
@@ -45,14 +234,14 @@
   }
 }
 
-/* Custom high-density dark scrollbars */
+/* Custom high-density scrollbars for Dark & Light modes */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #090c12;
+  background: var(--kx-bg);
 }
 
 ::-webkit-scrollbar-thumb {
@@ -62,4 +251,12 @@
 
 ::-webkit-scrollbar-thumb:hover {
   background: #3b4b6b;
+}
+
+html.light ::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+}
+
+html.light ::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
 }

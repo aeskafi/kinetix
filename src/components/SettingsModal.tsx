@@ -6,8 +6,11 @@ import {
   Subtitles,
   Cpu,
   Save,
+  Sun,
+  Moon,
+  Monitor,
 } from 'lucide-react';
-import type { AppSettings } from '../types/ipc';
+import type { AppSettings, ThemeMode } from '../types/ipc';
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -72,6 +75,69 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>
 
         <div className="p-5 overflow-y-auto space-y-5 text-xs">
+          {/* 0. Appearance & Theme Mode (Dark / Light / System) */}
+          <div className="p-4 rounded-xl bg-[#0b0e14] border border-[#222b3d] space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2 text-indigo-400 font-semibold">
+                <Sun className="w-4 h-4" />
+                Appearance & Reading Comfort (Dark / Light Mode)
+              </div>
+              <span className="text-[11px] font-mono text-slate-400">
+                Shortcut: Ctrl+Shift+L
+              </span>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2.5">
+              {(
+                [
+                  {
+                    id: 'dark',
+                    label: 'Dark Mode (IDM Pro)',
+                    desc: 'Deep slate for low-light focus',
+                    icon: <Moon className="w-4 h-4 text-blue-400" />,
+                  },
+                  {
+                    id: 'light',
+                    label: 'Light Mode (Daylight)',
+                    desc: 'High-contrast ink for easy reading',
+                    icon: <Sun className="w-4 h-4 text-amber-400" />,
+                  },
+                  {
+                    id: 'system',
+                    label: 'System Auto',
+                    desc: 'Follow OS appearance setting',
+                    icon: <Monitor className="w-4 h-4 text-emerald-400" />,
+                  },
+                ] as Array<{
+                  id: ThemeMode;
+                  label: string;
+                  desc: string;
+                  icon: React.ReactNode;
+                }>
+              ).map((opt) => {
+                const isSelected = (form.theme || 'dark') === opt.id;
+                return (
+                  <button
+                    type="button"
+                    key={opt.id}
+                    onClick={() => setForm({ ...form, theme: opt.id })}
+                    className={`p-3 rounded-xl border text-left transition flex flex-col gap-1 ${
+                      isSelected
+                        ? 'bg-blue-600/15 border-blue-500/50 text-white shadow-sm'
+                        : 'bg-[#111621] border-[#222b3d] text-slate-300 hover:bg-[#161e2e]'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 font-semibold">
+                      {opt.icon}
+                      <span>{opt.label}</span>
+                    </div>
+                    <span className="text-[10px] text-slate-400">{opt.desc}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           {/* 1. Embedded Aria2c Engine Configuration */}
           <div className="p-4 rounded-xl bg-[#0b0e14] border border-[#222b3d] space-y-3">
             <div className="flex items-center gap-2 text-blue-400 font-semibold">

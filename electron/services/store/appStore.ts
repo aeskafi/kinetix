@@ -40,6 +40,7 @@ export class AppStore {
     }
 
     const defaultSettings: AppSettings = {
+      theme: 'dark',
       downloadDir: defaultDownloadDir,
       maxConnectionsPerServer: 16,
       splitSegments: 16,

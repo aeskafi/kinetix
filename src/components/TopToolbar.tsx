@@ -14,6 +14,8 @@ import {
   ArrowUp,
   Search,
   Download,
+  Sun,
+  Moon,
 } from 'lucide-react';
 import type { AppSettings, DownloadTaskItem } from '../types/ipc';
 
@@ -22,6 +24,7 @@ interface TopToolbarProps {
   onViewChange: (view: 'downloads' | 'search') => void;
   selectedTask: DownloadTaskItem | null;
   settings: AppSettings;
+  resolvedTheme: 'dark' | 'light';
   globalDownloadSpeed: number;
   globalUploadSpeed: number;
   aria2Connected: boolean;
@@ -29,6 +32,7 @@ interface TopToolbarProps {
   totalTaskCount: number;
   onOpenAddModal: () => void;
   onOpenSettingsModal: () => void;
+  onToggleTheme: () => void;
   onResumeSelected: () => void;
   onPauseSelected: () => void;
   onResumeAll: () => void;
@@ -52,6 +56,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
   onViewChange,
   selectedTask,
   settings,
+  resolvedTheme,
   globalDownloadSpeed,
   globalUploadSpeed,
   aria2Connected,
@@ -59,6 +64,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
   totalTaskCount,
   onOpenAddModal,
   onOpenSettingsModal,
+  onToggleTheme,
   onResumeSelected,
   onPauseSelected,
   onResumeAll,
@@ -288,6 +294,28 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
             {formatSpeed(globalUploadSpeed)}
           </span>
         </div>
+
+        {/* Theme Mode Switcher (Dark / Light) */}
+        <button
+          type="button"
+          onClick={onToggleTheme}
+          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#141a28] hover:bg-[#1c2538] text-slate-300 hover:text-white border border-[#1f293d] text-xs font-medium transition"
+          title={`Switch to ${
+            resolvedTheme === 'dark' ? 'Light (Daylight)' : 'Dark (IDM)'
+          } Mode (Ctrl+Shift+L)`}
+        >
+          {resolvedTheme === 'dark' ? (
+            <>
+              <Sun className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+              <span className="hidden xl:inline">Light</span>
+            </>
+          ) : (
+            <>
+              <Moon className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
+              <span className="hidden xl:inline">Dark</span>
+            </>
+          )}
+        </button>
 
         <button
           onClick={onOpenSettingsModal}

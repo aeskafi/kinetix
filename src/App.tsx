@@ -18,6 +18,7 @@ import { SettingsModal } from './components/SettingsModal';
 import { SubtitlePreviewModal } from './components/SubtitlePreviewModal';
 
 const DEFAULT_SETTINGS: AppSettings = {
+  theme: 'dark',
   downloadDir: '/home/deck/Downloads/Kinetix',
   maxConnectionsPerServer: 16,
   splitSegments: 16,
@@ -64,6 +65,51 @@ export const App: React.FC = () => {
     releaseTitle: string;
   } | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const [systemPrefersLight, setSystemPrefersLight] = useState<boolean>(() =>
+    typeof window !== 'undefined' && window.matchMedia
+      ? window.matchMedia('(prefers-color-scheme: light)').matches
+      : false
+  );
+
+  useEffect(() => {
+    if (!window.matchMedia) return;
+    const mq = window.matchMedia('(prefers-color-scheme: light)');
+    const handler = (e: MediaQueryListEvent) => setSystemPrefersLight(e.matches);
+    mq.addEventListener('change', handler);
+    return () => mq.removeEventListener('change', handler);
+  }, []);
+
+  const resolvedTheme: 'dark' | 'light' =
+    settings.theme === 'system'
+      ? systemPrefersLight
+        ? 'light'
+        : 'dark'
+      : settings.theme === 'light'
+      ? 'light'
+      : 'dark';
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (resolvedTheme === 'light') {
+      root.classList.add('light');
+      root.classList.remove('dark');
+    } else {
+      root.classList.add('dark');
+      root.classList.remove('light');
+    }
+  }, [resolvedTheme]);
+
+  const handleToggleTheme = async () => {
+    const nextTheme = resolvedTheme === 'dark' ? 'light' : 'dark';
+    const updated = await window.kinetix.updateSettings({ theme: nextTheme });
+    setSettings(updated);
+    pushToast(
+      nextTheme === 'light'
+        ? 'Switched to Light Mode (Daylight)'
+        : 'Switched to Dark Mode (IDM Pro)',
+      'Theme preference saved (Ctrl+Shift+L)'
+    );
+  };
 
   const pushToast = (
     title: string,
@@ -126,6 +172,12 @@ export const App: React.FC = () => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'n') {
         e.preventDefault();
         setIsAddModalOpen(true);
+        return;
+      }
+
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'l') {
+        e.preventDefault();
+        void handleToggleTheme();
         return;
       }
 
@@ -275,6 +327,7 @@ export const App: React.FC = () => {
         onViewChange={setActiveView}
         selectedTask={selectedTask}
         settings={settings}
+        resolvedTheme={resolvedTheme}
         globalDownloadSpeed={telemetry.globalDownloadSpeed}
         globalUploadSpeed={telemetry.globalUploadSpeed}
         aria2Connected={telemetry.aria2Connected}
@@ -282,6 +335,7 @@ export const App: React.FC = () => {
         totalTaskCount={telemetry.tasks.length}
         onOpenAddModal={() => setIsAddModalOpen(true)}
         onOpenSettingsModal={() => setIsSettingsOpen(true)}
+        onToggleTheme={handleToggleTheme}
         onResumeSelected={() => {
           if (selectedTask) void window.kinetix.resumeDownload(selectedTask.gid);
         }}
@@ -368,7 +422,7 @@ export const App: React.FC = () => {
         <div className="hidden lg:flex items-center gap-3 text-slate-500">
           <span className="flex items-center gap-1">
             <Keyboard className="w-3 h-3" />
-            Ctrl+K Search • Ctrl+D Queue • Ctrl+N Add URL • Space Pause/Resume
+            Ctrl+K Search • Ctrl+D Queue • Ctrl+N Add URL • Ctrl+Shift+L Theme • Space Pause/Resume
           </span>
         </div>
       </footer>
