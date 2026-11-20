@@ -38,6 +38,7 @@ interface SearchDiscoveryViewProps {
     autoSubs: boolean,
     useDebrid?: boolean
   ) => Promise<void>;
+  onOpenQueue?: () => void;
   onPreviewSubtitles: (imdbId: string, releaseTitle: string) => void;
 }
 
@@ -56,6 +57,7 @@ export const SearchDiscoveryView: React.FC<SearchDiscoveryViewProps> = ({
   settings,
   searchInputRef,
   onStartDownload,
+  onOpenQueue,
   onPreviewSubtitles,
 }) => {
   const localInputRef = useRef<HTMLInputElement>(null);
@@ -70,7 +72,33 @@ export const SearchDiscoveryView: React.FC<SearchDiscoveryViewProps> = ({
   const [categoryTab, setCategoryTab] = useState<CategoryTab>('all');
   const [qualityFilter, setQualityFilter] = useState<'all' | ReleaseQuality>('all');
   const [busyReleaseId, setBusyReleaseId] = useState<string | null>(null);
+  const [queuedReleaseIds, setQueuedReleaseIds] = useState<Record<string, boolean>>({});
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [recentQueries, setRecentQueries] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem('kinetix_recent_searches');
+      return raw ? JSON.parse(raw) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const saveRecentQuery = (q: string) => {
+    const trimmed = q.trim();
+    if (!trimmed || trimmed.length < 2) return;
+    setRecentQueries((prev) => {
+      const next = [
+        trimmed,
+        ...prev.filter((x) => x.toLowerCase() !== trimmed.toLowerCase()),
+      ].slice(0, 6);
+      try {
+        localStorage.setItem('kinetix_recent_searches', JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
 
   // Per-Series Season & Episode selection state
   const [seriesSelection, setSeriesSelection] = useState<
@@ -79,6 +107,9 @@ export const SearchDiscoveryView: React.FC<SearchDiscoveryViewProps> = ({
 
   const performSearch = async (q: string) => {
     setLoading(true);
+    if (q.trim()) {
+      saveRecentQuery(q);
+    }
     try {
       const results = await window.kinetix.searchMedia(q);
       setItems(results);
@@ -195,6 +226,7 @@ export const SearchDiscoveryView: React.FC<SearchDiscoveryViewProps> = ({
     setBusyReleaseId(`${release.id}-${useDebrid ? 'debrid' : 'torrent'}`);
     try {
       await onStartDownload(item, release, getAutoSubForRelease(release.id), useDebrid);
+      setQueuedReleaseIds((prev) => ({ ...prev, [release.id]: true }));
     } finally {
       setBusyReleaseId(null);
     }
@@ -330,13 +362,16 @@ export const SearchDiscoveryView: React.FC<SearchDiscoveryViewProps> = ({
               ))}
             </div>
 
-            {/* Quick Bilingual Search Suggestions */}
+            {/* Quick Bilingual Search Suggestions & Recent Searches */}
             <div className="hidden 2xl:flex items-center gap-1 pl-1">
               <span className="text-[11px] text-slate-500 flex items-center gap-1 mr-0.5">
                 <Sparkles className="w-3 h-3 text-blue-400" />
-                Quick:
+                {recentQueries.length > 0 ? 'Recent:' : 'Quick:'}
               </span>
-              {QUICK_SUGGESTIONS.map((s) => (
+              {(recentQueries.length > 0
+                ? recentQueries.map((rq) => ({ label: rq, query: rq }))
+                : QUICK_SUGGESTIONS
+              ).map((s) => (
                 <button
                   key={s.label}
                   type="button"
@@ -685,6 +720,18 @@ export const SearchDiscoveryView: React.FC<SearchDiscoveryViewProps> = ({
                                       ) : (
                                         <Copy className="w-3.5 h-3.5" />
                                       )}
+                                    </button>
+                                  )}
+
+                                  {queuedReleaseIds[rel.id] && onOpenQueue && (
+                                    <button
+                                      type="button"
+                                      onClick={onOpenQueue}
+                                      className="px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 text-[11px] font-semibold inline-flex items-center gap-1 transition"
+                                      title="Already queued! Click to view in Download Queue"
+                                    >
+                                      <Check className="w-3.5 h-3.5" />
+                                      <span>In Queue →</span>
                                     </button>
                                   )}
 

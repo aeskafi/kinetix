@@ -49,6 +49,8 @@ interface ToastItem {
   title: string;
   subtitle?: string;
   type: 'success' | 'error';
+  actionLabel?: string;
+  onAction?: () => void;
 }
 
 export const App: React.FC = () => {
@@ -125,13 +127,18 @@ export const App: React.FC = () => {
   const pushToast = (
     title: string,
     subtitle?: string,
-    type: 'success' | 'error' = 'success'
+    type: 'success' | 'error' = 'success',
+    actionLabel?: string,
+    onAction?: () => void
   ) => {
     const id = `${Date.now()}-${Math.random()}`;
-    setToasts((prev) => [...prev.slice(-2), { id, title, subtitle, type }]);
+    setToasts((prev) => [
+      ...prev.slice(-2),
+      { id, title, subtitle, type, actionLabel, onAction },
+    ]);
     setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 4500);
+    }, 5000);
   };
 
   useEffect(() => {
@@ -266,14 +273,16 @@ export const App: React.FC = () => {
       });
 
       setSelectedGid(created.gid);
-      setActiveView('downloads');
       pushToast(
-        `Queued ${release.title}`,
+        `Queued: ${release.title}`,
         autoSubs
           ? `Aria2c 16-split active • Auto-Subtitles (${settings.preferredSubtitleLanguages
               .map((l) => l.toUpperCase())
               .join('+')})`
-          : 'Aria2c 16-split transfer started'
+          : 'Aria2c 16-split transfer started in background',
+        'success',
+        'View in Queue →',
+        () => setActiveView('downloads')
       );
     } catch (err: any) {
       pushToast(
@@ -367,60 +376,73 @@ export const App: React.FC = () => {
         onToggleSubtitleLang={handleToggleSubtitleLang}
       />
 
-      {/* Main Workspace View */}
-      {activeView === 'search' ? (
+      {/* Main Workspace Views — Kept mounted in DOM so Search state, filters, episodes & scroll position are never lost */}
+      <div
+        className={
+          activeView === 'search'
+            ? 'flex-1 flex flex-col overflow-hidden'
+            : 'hidden'
+        }
+      >
         <SearchDiscoveryView
           settings={settings}
           searchInputRef={searchInputRef}
           onStartDownload={handleStartFromSearch}
+          onOpenQueue={() => setActiveView('downloads')}
           onPreviewSubtitles={(imdbId, releaseTitle) =>
             setSubPreview({ imdbId, releaseTitle })
           }
         />
-      ) : (
-        <div className="flex-1 flex flex-col overflow-hidden">
-          <DownloadQueueTable
-            tasks={telemetry.tasks}
-            selectedGid={selectedTask?.gid || null}
-            onSelectTask={(gid) => setSelectedGid(gid)}
-            onOpenSubtitleInspector={(task) => {
-              setSelectedGid(task.gid);
-              setInspectorTab('subtitles');
-            }}
-            onTogglePauseResume={(task) => {
-              if (task.status === 'active') {
-                void window.kinetix.pauseDownload(task.gid);
-              } else {
-                void window.kinetix.resumeDownload(task.gid);
-              }
-            }}
-            onOpenTaskFolder={(task) => void window.kinetix.openFolder(task.filePath)}
-            onRemoveTask={(task, deleteFiles) =>
-              void window.kinetix.removeDownload(task.gid, deleteFiles)
-            }
-            onClearCompleted={() => {
-              void window.kinetix.clearCompletedDownloads();
-              pushToast('Cleared Completed Tasks', 'Downloaded video & subtitle files kept on disk');
-            }}
-            onSwitchToSearch={() => setActiveView('search')}
-            onOpenAddModal={() => setIsAddModalOpen(true)}
-            settings={settings}
-            onToggleShutdownOnComplete={async () => {
-              const updated = await window.kinetix.updateSettings({
-                shutdownOnComplete: !settings.shutdownOnComplete,
-              });
-              setSettings(updated);
-            }}
-          />
+      </div>
 
-          <InspectorDrawer
-            task={selectedTask}
-            activeTab={inspectorTab}
-            onTabChange={setInspectorTab}
-            onSubtitleSaved={handleSubtitleSaved}
-          />
-        </div>
-      )}
+      <div
+        className={
+          activeView === 'downloads'
+            ? 'flex-1 flex flex-col overflow-hidden'
+            : 'hidden'
+        }
+      >
+        <DownloadQueueTable
+          tasks={telemetry.tasks}
+          selectedGid={selectedTask?.gid || null}
+          onSelectTask={(gid) => setSelectedGid(gid)}
+          onOpenSubtitleInspector={(task) => {
+            setSelectedGid(task.gid);
+            setInspectorTab('subtitles');
+          }}
+          onTogglePauseResume={(task) => {
+            if (task.status === 'active') {
+              void window.kinetix.pauseDownload(task.gid);
+            } else {
+              void window.kinetix.resumeDownload(task.gid);
+            }
+          }}
+          onOpenTaskFolder={(task) => void window.kinetix.openFolder(task.filePath)}
+          onRemoveTask={(task, deleteFiles) =>
+            void window.kinetix.removeDownload(task.gid, deleteFiles)
+          }
+          onClearCompleted={() => {
+            void window.kinetix.clearCompletedDownloads();
+            pushToast('Cleared Completed Tasks', 'Downloaded video & subtitle files kept on disk');
+          }}
+          onSwitchToSearch={() => setActiveView('search')}
+          onOpenAddModal={() => setIsAddModalOpen(true)}
+          settings={settings}
+          onToggleShutdownOnComplete={async () => {
+            const updated = await window.kinetix.updateSettings({
+              shutdownOnComplete: !settings.shutdownOnComplete,
+            });
+            setSettings(updated);
+          }}
+        />
+
+        <InspectorDrawer
+          task={selectedTask}
+          activeTab={inspectorTab}
+          onTabChange={setInspectorTab}
+          onSubtitleSaved={handleSubtitleSaved}
+        />
+      </div>
 
       {/* Compact Desktop Footer Status Bar with Creator Branding & Feedback Link */}
       <footer className="h-7 bg-[#0c1018] border-t border-[#1f293d] px-3.5 flex items-center justify-between gap-3 text-[10px] text-slate-400 font-mono shrink-0">
@@ -498,6 +520,18 @@ export const App: React.FC = () => {
                     <div className="text-[11px] text-slate-400 truncate mt-0.5">
                       {t.subtitle}
                     </div>
+                  )}
+                  {t.actionLabel && t.onAction && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        t.onAction?.();
+                        setToasts((prev) => prev.filter((item) => item.id !== t.id));
+                      }}
+                      className="mt-1.5 px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-semibold transition"
+                    >
+                      {t.actionLabel}
+                    </button>
                   )}
                 </div>
               </div>
