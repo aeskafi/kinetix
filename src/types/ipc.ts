@@ -1,12 +1,22 @@
 export type MediaType = 'movie' | 'series' | 'direct';
 export type ReleaseQuality = '2160p' | '1080p' | '720p' | '480p' | 'Unknown';
-export type MediaRegion = 'global' | 'iranian' | 'international';
+export type MediaRegion = 'global' | 'iranian' | 'international' | 'opensource';
+export type DiscoverCategory =
+  | 'trending'
+  | 'movies'
+  | 'series'
+  | 'iranian'
+  | 'international'
+  | 'opensource';
 export type SearchProviderName =
   | 'YTS'
   | 'Torrentio'
+  | 'EZTV'
   | 'DirectProbe'
   | 'Prowlarr'
   | 'ArchiveOrg'
+  | 'BlenderOpen'
+  | 'OpenSource'
   | 'IranianCatalog';
 
 export interface MediaRelease {
@@ -39,10 +49,44 @@ export interface MediaSearchItem {
   type: MediaType;
   rating: number;
   posterUrl: string;
+  backdropUrl?: string;
   synopsis: string;
   genres: string[];
   totalSeasons?: number;
+  runtime?: string;
+  director?: string;
+  cast?: string[];
+  trailerYoutubeId?: string;
+  previewVideoUrl?: string;
+  license?: string; // e.g. 'CC BY 4.0', 'Public Domain', 'GPL / FOSS'
+  featured?: boolean;
+  needsReleaseFetch?: boolean;
   releases: MediaRelease[];
+}
+
+export interface MediaTrailerItem {
+  title: string;
+  youtubeId?: string;
+  directVideoUrl?: string;
+  type: 'youtube' | 'direct';
+}
+
+export interface MediaPreviewInfo {
+  imdbId: string;
+  title: string;
+  nativeTitle?: string;
+  year: number;
+  rating: number;
+  runtime?: string;
+  director?: string;
+  cast: string[];
+  genres: string[];
+  synopsis: string;
+  posterUrl: string;
+  backdropUrl?: string;
+  trailers: MediaTrailerItem[];
+  license?: string;
+  totalSeasons?: number;
 }
 
 export interface DirectProbeResult {
@@ -212,13 +256,23 @@ export interface KinetixElectronAPI {
   setSpeedLimit: (payload: SpeedLimitPayload) => Promise<boolean>;
   getDownloads: () => Promise<TelemetryBroadcast>;
 
-  // Search & Link Resolution
+  // Search, Discover & Preview Resolution
   searchMedia: (query: string) => Promise<MediaSearchItem[]>;
+  discoverMedia: (
+    category?: DiscoverCategory,
+    forceRefresh?: boolean
+  ) => Promise<MediaSearchItem[]>;
+  fetchMediaReleases: (
+    imdbId: string,
+    type: MediaType,
+    title?: string
+  ) => Promise<MediaRelease[]>;
   fetchEpisodeReleases: (
     imdbId: string,
     season: number,
     episode: number
   ) => Promise<MediaRelease[]>;
+  getMediaPreview: (item: MediaSearchItem) => Promise<MediaPreviewInfo>;
   probeDirectUrl: (url: string) => Promise<DirectProbeResult>;
   resolveRealDebrid: (magnetOrUrl: string) => Promise<{ directUrl: string; filename: string; sizeBytes: number }>;
 

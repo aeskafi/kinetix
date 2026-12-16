@@ -19,9 +19,22 @@ export const FAST_PUBLIC_TRACKERS = [
   'udp://tracker1.bt.moack.co.kr:80/announce',
   'udp://tracker.theoks.net:6969/announce',
   'udp://tracker-udp.gbitt.info:80/announce',
+  'udp://tracker.tiny-vps.com:6969/announce',
+  'udp://retracker01-msk-virt.corbina.net:80/announce',
+  'udp://opentracker.io:6969/announce',
+  'udp://bt1.archive.org:6969/announce',
+  'udp://bt2.archive.org:6969/announce',
+  'udp://tracker.dler.org:6969/announce',
+  'udp://tracker.bittor.pw:1337/announce',
+  'udp://p4p.arenabg.com:1337/announce',
+  'udp://movies.zsw.ca:6969/announce',
+  'udp://tracker.filemail.com:6969/announce',
+  'udp://ipv4.tracker.harry.lu:80/announce',
   'http://tracker.opentrackr.org:1337/announce',
   'http://tracker.openbittorrent.com:80/announce',
+  'http://bt1.archive.org:6969/announce',
   'https://tracker.tamersunion.org:443/announce',
+  'https://tracker.gbitt.info:443/announce',
 ];
 
 export class Aria2Sidecar {

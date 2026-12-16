@@ -1,12 +1,29 @@
 import type {
   MediaRelease,
   MediaSearchItem,
+  MediaTrailerItem,
   MediaType,
   ReleaseQuality,
 } from '../../../src/types/ipc';
 import { FAST_PUBLIC_TRACKERS } from '../aria2/aria2Sidecar';
 
-const KNOWN_GROUPS = ['YIFY', 'YTS', 'RARBG', 'PSA', 'GalaxyRG', 'EVO', 'NTb', 'FLUX', 'CMRG', 'AMZN', 'MeGusta', 'QxR'];
+const KNOWN_GROUPS = [
+  'YIFY',
+  'YTS',
+  'RARBG',
+  'PSA',
+  'GalaxyRG',
+  'EVO',
+  'NTb',
+  'FLUX',
+  'CMRG',
+  'AMZN',
+  'MeGusta',
+  'QxR',
+  'Tigole',
+  'UTR',
+  'FGT',
+];
 
 export function buildMagnetWithTrackers(infoHash: string, releaseTitle: string): string {
   const dn = encodeURIComponent(releaseTitle);
@@ -51,8 +68,25 @@ function detectReleaseGroup(text: string): string {
   return dashMatch ? dashMatch[1] : 'RARBG';
 }
 
+export interface CinemetaRichMeta {
+  imdbId: string;
+  title?: string;
+  year?: number;
+  rating?: number;
+  runtime?: string;
+  director?: string;
+  cast: string[];
+  genres: string[];
+  synopsis?: string;
+  posterUrl?: string;
+  backdropUrl?: string;
+  totalSeasons?: number;
+  trailers: MediaTrailerItem[];
+}
+
 export class TorrentioProvider {
   private readonly cinemetaBase = 'https://v3-cinemeta.strem.io/catalog';
+  private readonly cinemetaMetaBase = 'https://v3-cinemeta.strem.io/meta';
   private readonly torrentioBase = 'https://torrentio.strem.fun/stream';
 
   private async searchCatalog(query: string, type: 'movie' | 'series'): Promise<any[]> {
@@ -66,7 +100,7 @@ export class TorrentioProvider {
       });
       if (!res.ok) return [];
       const data = (await res.json()) as any;
-      return Array.isArray(data?.metas) ? data.metas.slice(0, 4) : [];
+      return Array.isArray(data?.metas) ? data.metas.slice(0, 5) : [];
     } catch {
       return [];
     } finally {
@@ -74,7 +108,157 @@ export class TorrentioProvider {
     }
   }
 
-  private async fetchStreamsForImdb(
+  /**
+   * Fetches live Trending or Top IMDb Rated movies/series from Cinemeta for Discover home screen.
+   */
+  public async fetchPopularCatalog(
+    type: 'movie' | 'series',
+    catalog: 'top' | 'imdbRating' = 'top',
+    limit = 14
+  ): Promise<MediaSearchItem[]> {
+    const url = `${this.cinemetaBase}/${type}/${catalog}.json`;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 6500);
+    try {
+      const res = await fetch(url, {
+        signal: controller.signal,
+        headers: { 'User-Agent': 'Kinetix-Desktop/1.0' },
+      });
+      if (!res.ok) return [];
+      const data = (await res.json()) as any;
+      const metas = Array.isArray(data?.metas) ? data.metas.slice(0, limit) : [];
+
+      return metas
+        .filter((meta: any) => Boolean(meta.imdb_id || meta.id))
+        .map((meta: any): MediaSearchItem => {
+          const imdbId = String(meta.imdb_id || meta.id);
+          const yearNum =
+            parseInt(String(meta.releaseInfo || meta.year || '2024'), 10) || 2024;
+          const firstTrailer =
+            Array.isArray(meta.trailers) && meta.trailers[0]?.source
+              ? String(meta.trailers[0].source)
+              : undefined;
+          return {
+            id: `cinemeta-pop-${imdbId}`,
+            imdbId,
+            title: String(meta.name || 'Untitled'),
+            language: 'English / Multi',
+            region: 'global',
+            year: yearNum,
+            type,
+            rating: parseFloat(String(meta.imdbRating)) || 7.8,
+            runtime: meta.runtime ? String(meta.runtime) : undefined,
+            director: Array.isArray(meta.director) ? meta.director.join(', ') : undefined,
+            cast: Array.isArray(meta.cast) ? meta.cast.slice(0, 6) : undefined,
+            posterUrl:
+              meta.poster || `https://images.metahub.space/poster/medium/${imdbId}/img`,
+            backdropUrl:
+              meta.background ||
+              `https://images.metahub.space/background/medium/${imdbId}/img`,
+            trailerYoutubeId: firstTrailer,
+            synopsis:
+              meta.description ||
+              'Popular title discovered live via Cinemeta. Expand to fetch high-seed releases.',
+            genres: Array.isArray(meta.genres) ? meta.genres : ['Drama'],
+            needsReleaseFetch: true,
+            releases: [],
+          };
+        });
+    } catch {
+      return [];
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /**
+   * Fetches full rich metadata + official YouTube trailers + cast/director/runtime from Cinemeta.
+   */
+  public async fetchMetadataWithTrailers(
+    imdbId: string,
+    type: 'movie' | 'series'
+  ): Promise<CinemetaRichMeta | null> {
+    if (!imdbId || !imdbId.startsWith('tt')) return null;
+
+    const url = `${this.cinemetaMetaBase}/${type}/${imdbId}.json`;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 6000);
+    try {
+      const res = await fetch(url, {
+        signal: controller.signal,
+        headers: { 'User-Agent': 'Kinetix-Desktop/1.0' },
+      });
+      if (!res.ok) return null;
+      const json = (await res.json()) as any;
+      const meta = json?.meta;
+      if (!meta) return null;
+
+      const trailers: MediaTrailerItem[] = [];
+      const seenYt = new Set<string>();
+
+      if (Array.isArray(meta.trailerStreams)) {
+        for (const ts of meta.trailerStreams) {
+          if (ts?.ytId && !seenYt.has(String(ts.ytId))) {
+            seenYt.add(String(ts.ytId));
+            trailers.push({
+              title: String(ts.title || 'Official Trailer'),
+              youtubeId: String(ts.ytId),
+              type: 'youtube',
+            });
+          }
+        }
+      }
+
+      if (Array.isArray(meta.trailers)) {
+        for (const tr of meta.trailers) {
+          if (tr?.source && !seenYt.has(String(tr.source))) {
+            seenYt.add(String(tr.source));
+            trailers.push({
+              title: tr.type ? `Official ${tr.type}` : 'Official Trailer',
+              youtubeId: String(tr.source),
+              type: 'youtube',
+            });
+          }
+        }
+      }
+
+      let totalSeasons: number | undefined;
+      if (Array.isArray(meta.videos) && meta.videos.length > 0) {
+        const seasons = meta.videos
+          .map((v: any) => Number(v.season))
+          .filter((n: number) => Number.isFinite(n) && n > 0);
+        if (seasons.length > 0) {
+          totalSeasons = Math.max(...seasons);
+        }
+      }
+
+      return {
+        imdbId,
+        title: meta.name ? String(meta.name) : undefined,
+        year: parseInt(String(meta.releaseInfo || meta.year || ''), 10) || undefined,
+        rating: parseFloat(String(meta.imdbRating || '')) || undefined,
+        runtime: meta.runtime ? String(meta.runtime) : undefined,
+        director: Array.isArray(meta.director)
+          ? meta.director.join(', ')
+          : typeof meta.director === 'string'
+          ? meta.director
+          : undefined,
+        cast: Array.isArray(meta.cast) ? meta.cast.slice(0, 8) : [],
+        genres: Array.isArray(meta.genres) ? meta.genres : [],
+        synopsis: meta.description ? String(meta.description) : undefined,
+        posterUrl: meta.poster ? String(meta.poster) : undefined,
+        backdropUrl: meta.background ? String(meta.background) : undefined,
+        totalSeasons,
+        trailers,
+      };
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  public async fetchStreamsForImdb(
     imdbId: string,
     type: MediaType,
     season = 1,
@@ -94,7 +278,6 @@ export class TorrentioProvider {
       const data = (await res.json()) as any;
       const rawStreams = Array.isArray(data?.streams) ? data.streams : [];
 
-      // Filter out non-Latin/Cyrillic multi-dub remuxes and parse all qualities
       const parsed: MediaRelease[] = rawStreams
         .filter((s: any) => s.infoHash && !/[А-Яа-яЁё]/.test(String(s.title || '')))
         .map((s: any, idx: number): MediaRelease => {
@@ -130,7 +313,6 @@ export class TorrentioProvider {
           };
         });
 
-      // Pick balanced releases across 2160p, 1080p, and 720p sorted by highest seeders
       const byQuality = (q: ReleaseQuality, limit: number) =>
         parsed
           .filter((r) => r.quality === q)
@@ -166,13 +348,17 @@ export class TorrentioProvider {
     const metas = [
       ...movies.map((m) => ({ ...m, mediaType: 'movie' as MediaType })),
       ...series.map((s) => ({ ...s, mediaType: 'series' as MediaType })),
-    ].slice(0, 6);
+    ].slice(0, 8);
 
     const results = await Promise.all(
       metas.map(async (meta): Promise<MediaSearchItem> => {
         const imdbId = meta.imdb_id || meta.id;
         const releases = await this.fetchStreamsForImdb(imdbId, meta.mediaType);
         const yearNum = parseInt(String(meta.releaseInfo || meta.year || '2024'), 10) || 2024;
+        const firstTrailer =
+          Array.isArray(meta.trailers) && meta.trailers[0]?.source
+            ? String(meta.trailers[0].source)
+            : undefined;
 
         return {
           id: `cinemeta-${imdbId}`,
@@ -181,7 +367,11 @@ export class TorrentioProvider {
           year: yearNum,
           type: meta.mediaType,
           rating: parseFloat(meta.imdbRating) || 8.0,
-          posterUrl: meta.poster || '',
+          runtime: meta.runtime ? String(meta.runtime) : undefined,
+          posterUrl: meta.poster || `https://images.metahub.space/poster/medium/${imdbId}/img`,
+          backdropUrl:
+            meta.background || `https://images.metahub.space/background/medium/${imdbId}/img`,
+          trailerYoutubeId: firstTrailer,
           synopsis: meta.description || 'Multi-source torrent catalog stream via Cinemeta & Torrentio.',
           genres: Array.isArray(meta.genres) ? meta.genres : ['Sci-Fi', 'Thriller'],
           releases,

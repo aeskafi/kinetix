@@ -2,7 +2,10 @@ import { contextBridge, ipcRenderer } from 'electron';
 import type {
   AddDownloadPayload,
   AppSettings,
+  DiscoverCategory,
   KinetixElectronAPI,
+  MediaSearchItem,
+  MediaType,
   SpeedLimitPayload,
   SubtitleDownloadPayload,
   SubtitleSearchPayload,
@@ -30,11 +33,17 @@ const kinetixApi: KinetixElectronAPI = {
   getDownloads: () =>
     ipcRenderer.invoke('download:list'),
 
-  // Search & Link Resolution
+  // Search, Discover & Preview Resolution
   searchMedia: (query: string) =>
     ipcRenderer.invoke('search:query', query),
+  discoverMedia: (category?: DiscoverCategory, forceRefresh?: boolean) =>
+    ipcRenderer.invoke('search:discover', category, forceRefresh),
+  fetchMediaReleases: (imdbId: string, type: MediaType, title?: string) =>
+    ipcRenderer.invoke('search:mediaReleases', imdbId, type, title),
   fetchEpisodeReleases: (imdbId: string, season: number, episode: number) =>
     ipcRenderer.invoke('search:episodeReleases', imdbId, season, episode),
+  getMediaPreview: (item: MediaSearchItem) =>
+    ipcRenderer.invoke('media:getPreview', item),
   probeDirectUrl: (url: string) =>
     ipcRenderer.invoke('search:probeUrl', url),
   resolveRealDebrid: (magnetOrUrl: string) =>

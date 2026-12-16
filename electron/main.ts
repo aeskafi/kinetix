@@ -1,9 +1,12 @@
-import { app, BrowserWindow, ipcMain, shell } from 'electron';
+import { app, BrowserWindow, ipcMain, session, shell } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import type {
   AddDownloadPayload,
   AppSettings,
+  DiscoverCategory,
+  MediaSearchItem,
+  MediaType,
   SpeedLimitPayload,
   SubtitleDownloadPayload,
   SubtitleSearchPayload,
@@ -15,9 +18,15 @@ import { subtitleService } from './services/subtitles/subtitleService';
 import { realDebridResolver } from './services/debrid/realDebrid';
 
 if (process.platform === 'linux' && !process.env.FONTCONFIG_FILE) {
-  const customFontConfig = path.resolve(process.cwd(), 'resources', 'fonts.conf');
-  if (fs.existsSync(customFontConfig)) {
-    process.env.FONTCONFIG_FILE = customFontConfig;
+  const fontConfigCandidates = [
+    path.resolve(process.cwd(), 'resources', 'fonts.conf'),
+    process.resourcesPath ? path.join(process.resourcesPath, 'fonts.conf') : '',
+  ];
+  for (const candidate of fontConfigCandidates) {
+    if (candidate && fs.existsSync(candidate)) {
+      process.env.FONTCONFIG_FILE = candidate;
+      break;
+    }
   }
 }
 
@@ -105,10 +114,24 @@ function registerIpcHandlers(): void {
     return aria2Controller.getTelemetrySnapshot();
   });
 
-  // 2. Modular Search & Link Resolution Engine
+  // 2. Modular Search, Discover Feed & Trailer Preview Engine
   ipcMain.handle('search:query', async (_event, query: string) => {
     return searchService.search(query);
   });
+
+  ipcMain.handle(
+    'search:discover',
+    async (_event, category?: DiscoverCategory, forceRefresh?: boolean) => {
+      return searchService.getDiscoverFeed(category || 'trending', Boolean(forceRefresh));
+    }
+  );
+
+  ipcMain.handle(
+    'search:mediaReleases',
+    async (_event, imdbId: string, type: MediaType, title?: string) => {
+      return searchService.fetchMediaReleases(imdbId, type, title);
+    }
+  );
 
   ipcMain.handle(
     'search:episodeReleases',
@@ -116,6 +139,10 @@ function registerIpcHandlers(): void {
       return searchService.fetchEpisodeReleases(imdbId, season, episode);
     }
   );
+
+  ipcMain.handle('media:getPreview', async (_event, item: MediaSearchItem) => {
+    return searchService.getMediaPreview(item);
+  });
 
   ipcMain.handle('search:probeUrl', async (_event, url: string) => {
     return searchService.probeUrl(url);
@@ -197,6 +224,21 @@ function registerIpcHandlers(): void {
 }
 
 app.whenReady().then(async () => {
+  // Ensure YouTube trailer embeds work cleanly in packaged Electron (file://) without Error 153
+  session.defaultSession.webRequest.onBeforeSendHeaders(
+    {
+      urls: [
+        'https://www.youtube-nocookie.com/*',
+        'https://www.youtube.com/*',
+        'https://youtube-nocookie.com/*',
+      ],
+    },
+    (details, callback) => {
+      details.requestHeaders['Referer'] = 'https://kinetix.arham.dev/';
+      callback({ requestHeaders: details.requestHeaders });
+    }
+  );
+
   registerIpcHandlers();
   await aria2Controller.initialize();
 

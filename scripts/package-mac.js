@@ -112,7 +112,7 @@ function main() {
   console.log(
     '[package:mac] Building Native Apple Silicon (arm64) & Intel (x64) macOS bundles...'
   );
-  execSync(`npx electron-builder --mac ${targets} --arm64 --x64`, {
+  execSync(`npx electron-builder --mac ${targets} --arm64 --x64 --publish never`, {
     cwd: rootDir,
     stdio: 'inherit',
   });

@@ -1,12 +1,16 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-PROJECT_DIR="/home/deck/Projects/multi-platform/kinetix"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 ICON_PATH="$PROJECT_DIR/resources/icon.png"
 LOG_FILE="/tmp/kinetix-launch.log"
 
-# Ensure Linuxbrew, local bin, and standard paths are available when launched from KDE Desktop
-export PATH="/home/linuxbrew/.linuxbrew/bin:/home/linuxbrew/.linuxbrew/sbin:$HOME/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/bin:/bin:$PATH"
+# Ensure local bin and standard Debian/Linux paths (plus optional Linuxbrew) are available when launched from KDE Desktop
+export PATH="$HOME/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/bin:/bin:$PATH"
+if [ -d "/home/linuxbrew/.linuxbrew/bin" ]; then
+  export PATH="/home/linuxbrew/.linuxbrew/bin:/home/linuxbrew/.linuxbrew/sbin:$PATH"
+fi
 export FONTCONFIG_PATH="$PROJECT_DIR/resources"
 export FONTCONFIG_FILE="$PROJECT_DIR/resources/fonts.conf"
 

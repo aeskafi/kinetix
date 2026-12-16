@@ -114,9 +114,9 @@ export const AboutFeedbackModal: React.FC<AboutFeedbackModalProps> = ({
         <div className="px-5 py-4 border-b border-[#222b3d] flex items-center justify-between bg-[#0d111a]">
           <div className="flex items-center gap-2.5">
             <img
-              src="./icon.svg"
+              src="./icon.png"
               alt="Kinetix"
-              className="w-6 h-6 rounded-md shadow-sm"
+              className="w-7 h-7 rounded-lg shadow-sm"
             />
             <div>
               <h2 className="text-sm font-bold text-white flex items-center gap-2">

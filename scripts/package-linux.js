@@ -18,7 +18,7 @@ function main() {
   });
 
   execSync('npm run build', { cwd: rootDir, stdio: 'inherit' });
-  execSync('npx electron-builder --linux AppImage --x64', {
+  execSync('npx electron-builder --linux AppImage deb tar.gz --x64 --publish never', {
     cwd: rootDir,
     stdio: 'inherit',
   });

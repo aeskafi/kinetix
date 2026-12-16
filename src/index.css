@@ -19,11 +19,27 @@
     --kx-text: #0f172a;
   }
 
+  html {
+    font-family: 'Inter', 'Vazirmatn', 'Noto Sans Arabic', 'Noto Sans', system-ui, -apple-system, sans-serif;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
   body {
     background-color: var(--kx-bg);
     color: var(--kx-text);
     @apply select-none antialiased transition-colors duration-150;
-    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11", "ss01";
+    line-height: 1.5;
+  }
+
+  /* Crisp Persian / RTL script rendering without Latin tracking distortion */
+  .font-persian {
+    font-family: 'Vazirmatn', 'Noto Sans Arabic', 'Tahoma', sans-serif;
+    letter-spacing: 0 !important;
+    font-feature-settings: normal;
+    line-height: 1.65;
   }
 
   /* Prevent layout shift when live telemetry numbers update every 500ms */
@@ -68,20 +84,25 @@
 
 /* 1. Primary Canvas & Recessed Surfaces */
 html.light .bg-\[\#090c12\],
+html.light .bg-\[\#090d16\],
 html.light .bg-\[\#0b0e14\],
 html.light .bg-\[\#0b0f17\],
 html.light .bg-\[\#0b0f17\]\/95,
+html.light .bg-\[\#0b1019\],
 html.light .bg-\[\#0c1018\],
+html.light .bg-\[\#0c111c\],
 html.light .bg-\[\#0d111a\],
 html.light .bg-\[\#0d121b\] {
   background-color: #f1f5f9 !important;
 }
 
 /* 2. Elevated Panels, Cards, Modals & Sticky Headers */
+html.light .bg-\[\#0f1420\],
 html.light .bg-\[\#101520\],
 html.light .bg-\[\#101520\]\/80,
 html.light .bg-\[\#101520\]\/60,
-html.light .bg-\[\#111621\] {
+html.light .bg-\[\#111621\],
+html.light .bg-\[\#111726\] {
   background-color: #ffffff !important;
 }
 
@@ -131,7 +152,10 @@ html.light .border-\[\#1f293d\],
 html.light .border-\[\#222b3d\],
 html.light .border-\[\#222d42\],
 html.light .border-\[\#232f46\],
+html.light .border-\[\#24314a\],
 html.light .border-\[\#25324a\],
+html.light .border-\[\#26344d\],
+html.light .border-\[\#2a3954\],
 html.light .border-slate-600 {
   border-color: #cbd5e1 !important;
 }
@@ -164,6 +188,25 @@ html.light .text-slate-400 {
 
 html.light .text-slate-500 {
   color: #64748b !important;
+}
+
+/* Preserve crisp light ink inside dark cinematic spotlight banner & video stage */
+html.light .kinetix-spotlight .text-white,
+html.light .kinetix-spotlight .text-slate-100 {
+  color: #ffffff !important;
+}
+html.light .kinetix-spotlight .text-slate-300 {
+  color: #cbd5e1 !important;
+}
+html.light .kinetix-spotlight .text-slate-400 {
+  color: #94a3b8 !important;
+}
+html.light .kinetix-spotlight .bg-\[\#161e2e\]\/90 {
+  background-color: rgba(22, 30, 46, 0.92) !important;
+  color: #f8fafc !important;
+}
+html.light .kinetix-spotlight .bg-\[\#0b101a\]\/75 {
+  background-color: rgba(11, 16, 26, 0.8) !important;
 }
 
 /* Keep white text inside solid primary CTA buttons & brand badges */

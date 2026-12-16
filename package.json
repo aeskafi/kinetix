@@ -68,19 +68,27 @@
       {
         "from": "resources/icon.png",
         "to": "icon.png"
+      },
+      {
+        "from": "resources/fonts.conf",
+        "to": "fonts.conf"
       }
     ],
     "linux": {
       "icon": "resources/icon.png",
       "target": [
-        "AppImage"
+        "AppImage",
+        "deb",
+        "tar.gz"
       ],
-      "category": "Network;FileTransfer;AudioVideo;"
+      "category": "Network;FileTransfer;AudioVideo;",
+      "maintainer": "Arham Eskafi <me@arham.dev>"
     },
     "win": {
       "icon": "resources/icon.ico",
       "target": [
-        "nsis"
+        "nsis",
+        "zip"
       ]
     },
     "mac": {

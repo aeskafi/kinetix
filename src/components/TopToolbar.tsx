@@ -90,18 +90,18 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
           title="About Kinetix — Created by Arham Eskafi (arham.dev)"
         >
           <img
-            src="./icon.svg"
+            src="./icon.png"
             alt="Kinetix Logo"
-            className="w-8 h-8 rounded-lg shadow-md shadow-blue-500/20 shrink-0 group-hover:scale-105 transition-transform"
+            className="w-8 h-8 rounded-lg shadow-md shadow-blue-500/25 shrink-0 group-hover:scale-105 transition-transform"
           />
           <div className="leading-tight">
-            <div className="text-xs lg:text-sm font-extrabold tracking-tight text-white flex items-center gap-1.5">
+            <div className="font-display text-xs lg:text-sm font-extrabold tracking-tight text-white flex items-center gap-1.5">
               KINETIX
-              <span className="hidden sm:inline-block text-[9px] font-mono uppercase px-1.5 py-0.5 rounded bg-blue-500/15 text-blue-400 border border-blue-500/30">
+              <span className="hidden sm:inline-block text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-blue-500/15 text-blue-400 border border-blue-500/30">
                 IDM + Aria2
               </span>
             </div>
-            <div className="text-[10px] text-slate-400 flex items-center gap-1 font-mono">
+            <div className="text-[11px] text-slate-400 flex items-center gap-1 font-mono">
               <span
                 className={`w-1.5 h-1.5 rounded-full ${
                   aria2Connected
@@ -130,7 +130,13 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
           >
             <Search className="w-3.5 h-3.5" />
             <span>Discover</span>
-            <span className="hidden xl:inline text-white/80 font-normal">& Search</span>
+            <span
+              className={`hidden xl:inline font-normal ${
+                activeView === 'search' ? 'text-white/85' : 'opacity-80'
+              }`}
+            >
+              & Search
+            </span>
           </button>
 
           <button

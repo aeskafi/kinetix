@@ -34,8 +34,8 @@ function main() {
 
   const wineAvailable = hasWine();
   const cmd = wineAvailable
-    ? 'npx electron-builder --win nsis zip --x64'
-    : 'npx electron-builder --win zip --x64 -c.win.signAndEditExecutable=false';
+    ? 'npx electron-builder --win nsis zip --x64 --publish never'
+    : 'npx electron-builder --win zip --x64 --publish never -c.win.signAndEditExecutable=false';
 
   if (!wineAvailable) {
     console.log(

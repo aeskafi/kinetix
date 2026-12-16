@@ -26,10 +26,11 @@ import { AddUrlModal } from './components/AddUrlModal';
 import { SettingsModal } from './components/SettingsModal';
 import { SubtitlePreviewModal } from './components/SubtitlePreviewModal';
 import { AboutFeedbackModal } from './components/AboutFeedbackModal';
+import { MediaPreviewModal } from './components/MediaPreviewModal';
 
 const DEFAULT_SETTINGS: AppSettings = {
   theme: 'dark',
-  downloadDir: '/home/deck/Downloads/Kinetix',
+  downloadDir: '~/Downloads/Kinetix',
   maxConnectionsPerServer: 16,
   splitSegments: 16,
   globalSpeedLimitKbps: 0,
@@ -77,6 +78,7 @@ export const App: React.FC = () => {
     imdbId: string;
     releaseTitle: string;
   } | null>(null);
+  const [previewItem, setPreviewItem] = useState<MediaSearchItem | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [systemPrefersLight, setSystemPrefersLight] = useState<boolean>(() =>
     typeof window !== 'undefined' && window.matchMedia
@@ -210,6 +212,7 @@ export const App: React.FC = () => {
         setIsSettingsOpen(false);
         setIsAboutModalOpen(false);
         setSubPreview(null);
+        setPreviewItem(null);
         return;
       }
 
@@ -251,7 +254,12 @@ export const App: React.FC = () => {
         release.directUrl ||
         release.torrentUrl ||
         '';
-      let fileName = `${release.title}.mkv`;
+      const hasKnownExt = /\.(mkv|mp4|webm|avi|mov|m4v|iso|zip|tar\.gz|img)(\s|$)/i.test(
+        release.title
+      );
+      let fileName = hasKnownExt
+        ? release.title.replace(/\s+\(.*\)$/, '')
+        : `${release.title}.mkv`;
       let sizeHint = release.sizeBytes;
 
       if (useDebrid && settings.realDebridApiKey) {
@@ -392,6 +400,7 @@ export const App: React.FC = () => {
           onPreviewSubtitles={(imdbId, releaseTitle) =>
             setSubPreview({ imdbId, releaseTitle })
           }
+          onPreviewMedia={(item) => setPreviewItem(item)}
         />
       </div>
 
@@ -445,7 +454,7 @@ export const App: React.FC = () => {
       </div>
 
       {/* Compact Desktop Footer Status Bar with Creator Branding & Feedback Link */}
-      <footer className="h-7 bg-[#0c1018] border-t border-[#1f293d] px-3.5 flex items-center justify-between gap-3 text-[10px] text-slate-400 font-mono shrink-0">
+      <footer className="h-7 bg-[#0c1018] border-t border-[#1f293d] px-3.5 flex items-center justify-between gap-3 text-[11px] text-slate-400 font-mono shrink-0">
         <div className="flex items-center gap-2.5 truncate">
           <span className="flex items-center gap-1.5 text-slate-300">
             <HardDrive className="w-3 h-3 text-blue-400 shrink-0" />
@@ -580,6 +589,14 @@ export const App: React.FC = () => {
         isOpen={isAboutModalOpen}
         onClose={() => setIsAboutModalOpen(false)}
         onNotify={(title, subtitle) => pushToast(title, subtitle)}
+      />
+
+      <MediaPreviewModal
+        item={previewItem}
+        onClose={() => setPreviewItem(null)}
+        onSelectReleaseDownload={handleStartFromSearch}
+        autoSubDefault={settings.autoDownloadSubtitles}
+        hasRealDebrid={Boolean(settings.realDebridApiKey)}
       />
     </div>
   );
