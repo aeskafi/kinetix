@@ -15,6 +15,7 @@ const path = require('node:path');
 const { execSync } = require('node:child_process');
 
 const rootDir = path.resolve(__dirname, '..');
+const appVersion = require(path.join(rootDir, 'package.json')).version;
 const releaseDir = path.join(rootDir, 'release');
 const isMacHost = process.platform === 'darwin';
 
@@ -128,8 +129,8 @@ function main() {
 
   // Re-pack archives with standard POSIX zip (-ry preserves symlinks) + tar.gz
   if (!isMacHost && fs.existsSync(macArm64Dir)) {
-    const arm64Zip = path.join(releaseDir, 'Kinetix-1.0.0-arm64-mac.zip');
-    const arm64TarGz = path.join(releaseDir, 'Kinetix-1.0.0-arm64-mac.tar.gz');
+    const arm64Zip = path.join(releaseDir, `Kinetix-${appVersion}-arm64-mac.zip`);
+    const arm64TarGz = path.join(releaseDir, `Kinetix-${appVersion}-arm64-mac.tar.gz`);
     try {
       fs.rmSync(arm64Zip, { force: true });
       execSync(`zip -ry -q "${arm64Zip}" Kinetix.app Install-Kinetix-Mac.command`, {
@@ -149,7 +150,7 @@ function main() {
   }
 
   if (!isMacHost && fs.existsSync(macX64Dir)) {
-    const x64Zip = path.join(releaseDir, 'Kinetix-1.0.0-mac.zip');
+    const x64Zip = path.join(releaseDir, `Kinetix-${appVersion}-mac.zip`);
     try {
       fs.rmSync(x64Zip, { force: true });
       execSync(`zip -ry -q "${x64Zip}" Kinetix.app Install-Kinetix-Mac.command`, {
