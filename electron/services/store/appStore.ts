@@ -9,10 +9,24 @@ interface PersistedSchema {
   tasks: Record<string, DownloadTaskItem>;
 }
 
+export interface SecretCodec {
+  encrypt: (plain: string) => string;
+  decrypt: (stored: string) => string;
+}
+
+const SECRET_FIELDS: Array<keyof AppSettings> = [
+  'realDebridApiKey',
+  'openSubtitlesApiKey',
+  'subdlApiKey',
+  'prowlarrApiKey',
+];
+
 export class AppStore {
+  private userDataDir: string;
   private storePath: string;
   private sessionFilePath: string;
   private data: PersistedSchema;
+  private secretCodec: SecretCodec | null = null;
 
   constructor() {
     let userDataDir = path.join(os.homedir(), '.config', 'kinetix');
@@ -38,6 +52,8 @@ export class AppStore {
       }
     }
 
+    this.userDataDir = userDataDir;
+
     if (!fs.existsSync(userDataDir)) {
       fs.mkdirSync(userDataDir, { recursive: true });
     }
@@ -60,6 +76,7 @@ export class AppStore {
 
     const defaultSettings: AppSettings = {
       theme: 'dark',
+      uiLanguage: 'en',
       downloadDir: defaultDownloadDir,
       maxConnectionsPerServer: 16,
       splitSegments: 16,
@@ -83,19 +100,40 @@ export class AppStore {
     this.load();
   }
 
-  private load(): void {
+  public setSecretCodec(codec: SecretCodec): void {
+    this.secretCodec = codec;
+    // Re-load and decrypt any enc:v1:* API keys stored on disk
+    this.load();
+  }
+
+  public getUserDataDir(): string {
+    return this.userDataDir;
+  }
+
+  public getStorePath(): string {
+    return this.storePath;
+  }
+
+  public load(): void {
     try {
       if (fs.existsSync(this.storePath)) {
         const raw = fs.readFileSync(this.storePath, 'utf-8');
         const parsed = JSON.parse(raw) as Partial<PersistedSchema>;
         if (parsed.settings) {
-          this.data.settings = { ...this.data.settings, ...parsed.settings };
+          const merged = { ...this.data.settings, ...parsed.settings };
+          if (this.secretCodec) {
+            for (const key of SECRET_FIELDS) {
+              const val = merged[key];
+              if (typeof val === 'string' && val) {
+                (merged as any)[key] = this.secretCodec.decrypt(val);
+              }
+            }
+          }
+          this.data.settings = merged;
         }
         if (parsed.tasks) {
           this.data.tasks = parsed.tasks;
         }
-      } else {
-        this.save();
       }
     } catch (err) {
       console.warn('[AppStore] Failed to load store, using defaults:', err);
@@ -104,7 +142,25 @@ export class AppStore {
 
   public save(): void {
     try {
-      fs.writeFileSync(this.storePath, JSON.stringify(this.data, null, 2), 'utf-8');
+      const settingsToPersist: AppSettings = { ...this.data.settings };
+      if (this.secretCodec) {
+        for (const key of SECRET_FIELDS) {
+          const val = settingsToPersist[key];
+          if (typeof val === 'string' && val) {
+            (settingsToPersist as any)[key] = this.secretCodec.encrypt(val);
+          }
+        }
+      }
+      const payload: PersistedSchema = {
+        settings: settingsToPersist,
+        tasks: this.data.tasks,
+      };
+      const tmp = `${this.storePath}.tmp`;
+      fs.writeFileSync(tmp, JSON.stringify(payload, null, 2), {
+        encoding: 'utf-8',
+        mode: 0o600,
+      });
+      fs.renameSync(tmp, this.storePath);
     } catch (err) {
       console.error('[AppStore] Failed to persist store:', err);
     }

@@ -1,11 +1,5 @@
 import type { MediaRelease, MediaSearchItem, ReleaseQuality } from '../../../src/types/ipc';
-import { FAST_PUBLIC_TRACKERS } from '../aria2/aria2Sidecar';
-
-function buildMagnet(infoHash: string, title: string): string {
-  const dn = encodeURIComponent(title);
-  const tr = FAST_PUBLIC_TRACKERS.map((t) => `&tr=${encodeURIComponent(t)}`).join('');
-  return `magnet:?xt=urn:btih:${infoHash}&dn=${dn}${tr}`;
-}
+import { repositoryService } from '../repository/repositoryService';
 
 function normalizeQuality(q?: string): ReleaseQuality {
   if (!q) return 'Unknown';
@@ -25,11 +19,6 @@ function normalizeSource(type?: string): string {
 }
 
 export class YtsProvider {
-  private readonly endpoints = [
-    'https://yts.mx/api/v2/list_movies.json',
-    'https://yts.lt/api/v2/list_movies.json',
-  ];
-
   private mapMovie(m: any): MediaSearchItem {
     const torrents = Array.isArray(m.torrents) ? m.torrents : [];
     const releases: MediaRelease[] = torrents.map((t: any, idx: number): MediaRelease => {
@@ -47,7 +36,8 @@ export class YtsProvider {
         sizeFormatted: t.size || '1.5 GB',
         seeds: Number(t.seeds) || 0,
         peers: Number(t.peers) || 0,
-        magnetUri: t.hash ? buildMagnet(t.hash, releaseTitle) : undefined,
+        infoHash: t.hash ? String(t.hash).toLowerCase() : undefined,
+        magnetUri: t.hash ? repositoryService.buildMagnet(t.hash, releaseTitle) : undefined,
         torrentUrl: t.url,
         provider: 'YTS',
         tracker: 'YTS Official',
@@ -74,18 +64,22 @@ export class YtsProvider {
       posterUrl: m.medium_cover_image || m.large_cover_image || '',
       backdropUrl: m.background_image_original || m.background_image || undefined,
       trailerYoutubeId: m.yt_trailer_code || undefined,
-      synopsis: m.summary || m.synopsis || m.description_full || 'High-definition YTS release.',
+      synopsis: m.summary || m.synopsis || m.description_full || 'High-definition release.',
       genres: Array.isArray(m.genres) ? m.genres : ['Drama'],
       releases,
     };
   }
 
   private async fetchFromMirrors(queryParams: string): Promise<MediaSearchItem[]> {
-    for (const endpoint of this.endpoints) {
+    const endpoints = repositoryService.getProviderUrls('yts');
+    if (endpoints.length === 0) return [];
+
+    for (const endpoint of endpoints) {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 6500);
       try {
-        const res = await fetch(`${endpoint}?${queryParams}`, {
+        const sep = endpoint.includes('?') ? '&' : '?';
+        const res = await fetch(`${endpoint}${sep}${queryParams}`, {
           signal: controller.signal,
           headers: { 'User-Agent': 'Kinetix-Desktop/1.0' },
         });

@@ -9,30 +9,41 @@ import {
   Sun,
   Moon,
   Monitor,
+  ShieldCheck,
+  Languages,
 } from 'lucide-react';
-import type { AppSettings, ThemeMode } from '../types/ipc';
+import type { AppSettings, SecurityStatus, ThemeMode, UiLanguage } from '../types/ipc';
+import { SecuritySettingsPanel } from './SecuritySettingsPanel';
+import { useI18n } from '../i18n';
 
 interface SettingsModalProps {
   isOpen: boolean;
+  initialTab?: 'general' | 'security';
   settings: AppSettings;
   onClose: () => void;
   onSave: (partial: Partial<AppSettings>) => Promise<void>;
+  onSecurityChanged?: (status: SecurityStatus) => void;
 }
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
   isOpen,
+  initialTab = 'general',
   settings,
   onClose,
   onSave,
+  onSecurityChanged,
 }) => {
+  const { t } = useI18n();
+  const [activeTab, setActiveTab] = useState<'general' | 'security'>(initialTab);
   const [form, setForm] = useState<AppSettings>({ ...settings });
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (isOpen) {
       setForm({ ...settings });
+      setActiveTab(initialTab);
     }
-  }, [isOpen, settings]);
+  }, [isOpen, settings, initialTab]);
 
   if (!isOpen) return null;
 
@@ -67,21 +78,85 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         <div className="px-5 py-4 border-b border-[#222b3d] flex items-center justify-between bg-[#0d111a]">
           <div className="flex items-center gap-2">
             <Settings className="w-4 h-4 text-blue-400" />
-            <h2 className="text-sm font-bold text-white">
-              Kinetix Engine Settings & Pro Integrations
+            <h2 className="font-display text-sm font-bold text-white">
+              {t('settings.title')}
             </h2>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-[#161c2a]"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div className="flex items-center gap-2">
+            <div className="flex items-center bg-[#090c12] p-0.5 rounded-lg border border-[#222b3d] text-xs">
+              <button
+                type="button"
+                onClick={() => setActiveTab('general')}
+                className={`px-3 py-1 rounded-md font-medium inline-flex items-center gap-1.5 transition ${
+                  activeTab === 'general'
+                    ? 'bg-blue-600 text-white'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                <Cpu className="w-3.5 h-3.5" />
+                <span>{t('settings.tabGeneral')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('security')}
+                className={`px-3 py-1 rounded-md font-medium inline-flex items-center gap-1.5 transition ${
+                  activeTab === 'security'
+                    ? 'bg-emerald-600 text-white'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                <ShieldCheck className="w-3.5 h-3.5" />
+                <span>{t('settings.tabSecurity')}</span>
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-[#161c2a]"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
         <div className="p-5 overflow-y-auto space-y-5 text-xs">
-          {/* 0. Appearance & Theme Mode (Dark / Light / System) */}
+          {activeTab === 'security' ? (
+            <SecuritySettingsPanel onSecurityChanged={onSecurityChanged} />
+          ) : (
+            <>
+              {/* 0. Appearance & Interface Language (EN / فارسی / Türkçe) */}
+              <div className="p-4 rounded-xl bg-[#0b0e14] border border-[#222b3d] space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-indigo-400 font-semibold">
+                    <Languages className="w-4 h-4" />
+                    {t('settings.languageLabel')}
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    {(
+                      [
+                        { id: 'en', label: 'English (LTR)' },
+                        { id: 'fa', label: 'فارسی (RTL)' },
+                        { id: 'tr', label: 'Türkçe (LTR)' },
+                      ] as Array<{ id: UiLanguage; label: string }>
+                    ).map((langOpt) => (
+                      <button
+                        type="button"
+                        key={langOpt.id}
+                        onClick={() => setForm({ ...form, uiLanguage: langOpt.id })}
+                        className={`px-2.5 py-1 rounded-lg text-xs font-medium border transition ${
+                          (form.uiLanguage || 'en') === langOpt.id
+                            ? 'bg-blue-600/25 text-blue-300 border-blue-500/50'
+                            : 'bg-[#111621] text-slate-400 border-[#222b3d] hover:text-slate-200'
+                        }`}
+                      >
+                        {langOpt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {/* 0b. Appearance & Theme Mode (Dark / Light / System) */}
           <div className="p-4 rounded-xl bg-[#0b0e14] border border-[#222b3d] space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2 text-indigo-400 font-semibold">
@@ -340,6 +415,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
             </div>
           </div>
+            </>
+          )}
         </div>
 
         <div className="px-5 py-3.5 bg-[#0d111a] border-t border-[#222b3d] flex items-center justify-end gap-2.5">
@@ -348,16 +425,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             onClick={onClose}
             className="px-4 py-2 rounded-lg bg-[#161c2a] hover:bg-[#1f293d] text-xs font-medium text-slate-300"
           >
-            Cancel
+            {activeTab === 'security' ? t('common.close') : t('common.cancel')}
           </button>
-          <button
-            type="submit"
-            disabled={saving}
-            className="px-5 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs font-semibold text-white flex items-center gap-1.5 shadow-sm"
-          >
-            <Save className="w-3.5 h-3.5" />
-            Save Configuration
-          </button>
+          {activeTab === 'general' && (
+            <button
+              type="submit"
+              disabled={saving}
+              className="px-5 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-xs font-semibold text-white flex items-center gap-1.5 shadow-sm"
+            >
+              <Save className="w-3.5 h-3.5" />
+              Save Configuration
+            </button>
+          )}
         </div>
       </form>
     </div>

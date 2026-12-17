@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   CheckCircle2,
   AlertCircle,
@@ -15,9 +15,13 @@ import type {
   DownloadTaskItem,
   MediaRelease,
   MediaSearchItem,
+  RepositorySummary,
   SavedSubtitleInfo,
+  SecurityStatus,
   TelemetryBroadcast,
+  UiLanguage,
 } from './types/ipc';
+import { I18nProvider } from './i18n';
 import { TopToolbar } from './components/TopToolbar';
 import { SearchDiscoveryView } from './components/SearchDiscoveryView';
 import { DownloadQueueTable } from './components/DownloadQueueTable';
@@ -27,9 +31,12 @@ import { SettingsModal } from './components/SettingsModal';
 import { SubtitlePreviewModal } from './components/SubtitlePreviewModal';
 import { AboutFeedbackModal } from './components/AboutFeedbackModal';
 import { MediaPreviewModal } from './components/MediaPreviewModal';
+import { RepositoryManagerModal } from './components/RepositoryManagerModal';
+import { LockScreen } from './components/LockScreen';
 
 const DEFAULT_SETTINGS: AppSettings = {
   theme: 'dark',
+  uiLanguage: 'en',
   downloadDir: '~/Downloads/Kinetix',
   maxConnectionsPerServer: 16,
   splitSegments: 16,
@@ -57,8 +64,12 @@ interface ToastItem {
 export const App: React.FC = () => {
   const searchInputRef = useRef<HTMLInputElement>(null);
 
+  const [securityReady, setSecurityReady] = useState(false);
+  const [securityStatus, setSecurityStatus] = useState<SecurityStatus | null>(null);
   const [activeView, setActiveView] = useState<'downloads' | 'search'>('search');
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
+  const [repoSummary, setRepoSummary] = useState<RepositorySummary | null>(null);
+  const [repoVersion, setRepoVersion] = useState(0);
   const [telemetry, setTelemetry] = useState<TelemetryBroadcast>({
     tasks: [],
     globalDownloadSpeed: 0,
@@ -72,7 +83,9 @@ export const App: React.FC = () => {
   const [selectedGid, setSelectedGid] = useState<string | null>(null);
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('segments');
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [isRepoModalOpen, setIsRepoModalOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [settingsInitialTab, setSettingsInitialTab] = useState<'general' | 'security'>('general');
   const [isAboutModalOpen, setIsAboutModalOpen] = useState(false);
   const [subPreview, setSubPreview] = useState<{
     imdbId: string;
@@ -94,14 +107,20 @@ export const App: React.FC = () => {
     return () => mq.removeEventListener('change', handler);
   }, []);
 
+  const activeThemeSetting =
+    securityStatus?.locked ? securityStatus.theme : settings.theme || 'dark';
   const resolvedTheme: 'dark' | 'light' =
-    settings.theme === 'system'
+    activeThemeSetting === 'system'
       ? systemPrefersLight
         ? 'light'
         : 'dark'
-      : settings.theme === 'light'
+      : activeThemeSetting === 'light'
       ? 'light'
       : 'dark';
+
+  const activeLanguage: UiLanguage = securityStatus?.locked
+    ? securityStatus.uiLanguage || 'en'
+    : settings.uiLanguage || 'en';
 
   useEffect(() => {
     const root = document.documentElement;
@@ -113,18 +132,6 @@ export const App: React.FC = () => {
       root.classList.remove('light');
     }
   }, [resolvedTheme]);
-
-  const handleToggleTheme = async () => {
-    const nextTheme = resolvedTheme === 'dark' ? 'light' : 'dark';
-    const updated = await window.kinetix.updateSettings({ theme: nextTheme });
-    setSettings(updated);
-    pushToast(
-      nextTheme === 'light'
-        ? 'Switched to Light Mode (Daylight)'
-        : 'Switched to Dark Mode (IDM Pro)',
-      'Theme preference saved (Ctrl+Shift+L)'
-    );
-  };
 
   const pushToast = (
     title: string,
@@ -143,16 +150,37 @@ export const App: React.FC = () => {
     }, 5000);
   };
 
-  useEffect(() => {
-    void window.kinetix.getSettings().then(setSettings);
-    void window.kinetix.getDownloads().then((snap) => {
+  const loadUnlockedData = useCallback(async () => {
+    try {
+      const [s, snap, summary] = await Promise.all([
+        window.kinetix.getSettings(),
+        window.kinetix.getDownloads(),
+        window.kinetix.getRepositorySummary(),
+      ]);
+      setSettings(s);
       setTelemetry(snap);
-      if (snap.tasks.length > 0 && !selectedGid) {
-        setSelectedGid(snap.tasks[0].gid);
+      setRepoSummary(summary);
+      if (snap.tasks.length > 0) {
+        setSelectedGid((prev) => prev || snap.tasks[0].gid);
       }
-    });
+    } catch {
+      // May throw APP_LOCKED if locked concurrently
+    }
+  }, []);
 
-    const unsubscribe = window.kinetix.onTelemetryUpdate((snap) => {
+  const refreshSecurityAndData = useCallback(async () => {
+    const sec = await window.kinetix.security.getStatus();
+    setSecurityStatus(sec);
+    setSecurityReady(true);
+    if (!sec.locked) {
+      await loadUnlockedData();
+    }
+  }, [loadUnlockedData]);
+
+  useEffect(() => {
+    void refreshSecurityAndData();
+
+    const unsubTelemetry = window.kinetix.onTelemetryUpdate((snap) => {
       setTelemetry(snap);
       setSelectedGid((prev) => {
         if (prev && snap.tasks.some((t) => t.gid === prev)) return prev;
@@ -160,14 +188,83 @@ export const App: React.FC = () => {
       });
     });
 
-    return unsubscribe;
+    const unsubLock = window.kinetix.onLockStateChanged((locked) => {
+      if (locked) {
+        setIsAddModalOpen(false);
+        setIsSettingsOpen(false);
+        setIsRepoModalOpen(false);
+        setIsAboutModalOpen(false);
+        setSubPreview(null);
+        setPreviewItem(null);
+      }
+      void window.kinetix.security.getStatus().then((sec) => {
+        setSecurityStatus(sec);
+        if (!locked) {
+          void loadUnlockedData();
+          setRepoVersion((v) => v + 1);
+        }
+      });
+    });
+
+    return () => {
+      unsubTelemetry();
+      unsubLock();
+    };
+  }, [refreshSecurityAndData, loadUnlockedData]);
+
+  // Throttled user activity ping for main-process idle auto-lock
+  useEffect(() => {
+    if (!securityStatus?.enabled || securityStatus.locked) return;
+    let lastPing = 0;
+    const ping = () => {
+      const now = Date.now();
+      if (now - lastPing > 15000) {
+        lastPing = now;
+        void window.kinetix.security.notifyActivity();
+      }
+    };
+    window.addEventListener('pointerdown', ping);
+    window.addEventListener('keydown', ping);
+    return () => {
+      window.removeEventListener('pointerdown', ping);
+      window.removeEventListener('keydown', ping);
+    };
+  }, [securityStatus?.enabled, securityStatus?.locked]);
+
+  const handleRepositoryChanged = useCallback(() => {
+    void window.kinetix.getRepositorySummary().then(setRepoSummary);
+    setRepoVersion((v) => v + 1);
   }, []);
+
+  const handleToggleTheme = async () => {
+    const nextTheme = resolvedTheme === 'dark' ? 'light' : 'dark';
+    const updated = await window.kinetix.updateSettings({ theme: nextTheme });
+    setSettings(updated);
+    pushToast(
+      nextTheme === 'light'
+        ? 'Switched to Light Mode (Daylight)'
+        : 'Switched to Dark Mode (IDM Pro)',
+      'Theme preference saved (Ctrl+Shift+L)'
+    );
+  };
+
+  const handleChangeLanguage = async (lang: UiLanguage) => {
+    const updated = await window.kinetix.updateSettings({ uiLanguage: lang });
+    setSettings(updated);
+  };
+
+  const handleLockNow = async () => {
+    if (!securityStatus?.enabled) return;
+    const next = await window.kinetix.security.lockNow();
+    setSecurityStatus(next);
+  };
 
   const selectedTask: DownloadTaskItem | null =
     telemetry.tasks.find((t) => t.gid === selectedGid) || telemetry.tasks[0] || null;
 
   // Global Desktop Keyboard Shortcuts
   useEffect(() => {
+    if (securityStatus?.locked) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       const isInputFocused =
@@ -175,6 +272,14 @@ export const App: React.FC = () => {
         (target.tagName === 'INPUT' ||
           target.tagName === 'TEXTAREA' ||
           target.isContentEditable);
+
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'l') {
+        if (securityStatus?.enabled) {
+          e.preventDefault();
+          void handleLockNow();
+        }
+        return;
+      }
 
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
@@ -203,6 +308,7 @@ export const App: React.FC = () => {
 
       if ((e.ctrlKey || e.metaKey) && e.key === ',') {
         e.preventDefault();
+        setSettingsInitialTab('general');
         setIsSettingsOpen(true);
         return;
       }
@@ -210,6 +316,7 @@ export const App: React.FC = () => {
       if (e.key === 'Escape') {
         setIsAddModalOpen(false);
         setIsSettingsOpen(false);
+        setIsRepoModalOpen(false);
         setIsAboutModalOpen(false);
         setSubPreview(null);
         setPreviewItem(null);
@@ -228,7 +335,7 @@ export const App: React.FC = () => {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [activeView, selectedTask]);
+  }, [activeView, selectedTask, securityStatus?.enabled, securityStatus?.locked]);
 
   const handleAddDownload = async (payload: AddDownloadPayload) => {
     const created = await window.kinetix.addDownload(payload);
@@ -348,257 +455,302 @@ export const App: React.FC = () => {
     );
   };
 
+  if (!securityReady) {
+    return (
+      <div className="h-screen w-screen bg-[#090c12] flex items-center justify-center text-xs text-slate-400">
+        Initializing Kinetix...
+      </div>
+    );
+  }
+
+  if (securityStatus?.locked) {
+    return (
+      <I18nProvider lang={activeLanguage}>
+        <LockScreen
+          status={securityStatus}
+          onUnlocked={() => {
+            void refreshSecurityAndData();
+            setRepoVersion((v) => v + 1);
+          }}
+        />
+      </I18nProvider>
+    );
+  }
+
   return (
-    <div className="h-screen w-screen flex flex-col bg-[#090c12] text-slate-100 overflow-hidden">
-      {/* IDM Top Action Toolbar */}
-      <TopToolbar
-        activeView={activeView}
-        onViewChange={setActiveView}
-        selectedTask={selectedTask}
-        settings={settings}
-        resolvedTheme={resolvedTheme}
-        globalDownloadSpeed={telemetry.globalDownloadSpeed}
-        globalUploadSpeed={telemetry.globalUploadSpeed}
-        aria2Connected={telemetry.aria2Connected}
-        activeCount={telemetry.activeCount}
-        totalTaskCount={telemetry.tasks.length}
-        onOpenAddModal={() => setIsAddModalOpen(true)}
-        onOpenSettingsModal={() => setIsSettingsOpen(true)}
-        onOpenAboutModal={() => setIsAboutModalOpen(true)}
-        onToggleTheme={handleToggleTheme}
-        onResumeSelected={() => {
-          if (selectedTask) void window.kinetix.resumeDownload(selectedTask.gid);
-        }}
-        onPauseSelected={() => {
-          if (selectedTask) void window.kinetix.pauseDownload(selectedTask.gid);
-        }}
-        onResumeAll={() => void window.kinetix.resumeAllDownloads()}
-        onPauseAll={() => void window.kinetix.pauseAllDownloads()}
-        onRemoveSelected={() => {
-          if (selectedTask) void window.kinetix.removeDownload(selectedTask.gid, false);
-        }}
-        onOpenFolder={() =>
-          void window.kinetix.openFolder(selectedTask?.filePath || settings.downloadDir)
-        }
-        onToggleSpeedLimiter={handleToggleSpeedLimiter}
-        onToggleSubtitleLang={handleToggleSubtitleLang}
-      />
-
-      {/* Main Workspace Views — Kept mounted in DOM so Search state, filters, episodes & scroll position are never lost */}
-      <div
-        className={
-          activeView === 'search'
-            ? 'flex-1 flex flex-col overflow-hidden'
-            : 'hidden'
-        }
-      >
-        <SearchDiscoveryView
+    <I18nProvider lang={activeLanguage}>
+      <div className="h-screen w-screen flex flex-col bg-[#090c12] text-slate-100 overflow-hidden">
+        {/* IDM Top Action Toolbar */}
+        <TopToolbar
+          activeView={activeView}
+          onViewChange={setActiveView}
+          selectedTask={selectedTask}
           settings={settings}
-          searchInputRef={searchInputRef}
-          onStartDownload={handleStartFromSearch}
-          onOpenQueue={() => setActiveView('downloads')}
-          onPreviewSubtitles={(imdbId, releaseTitle) =>
-            setSubPreview({ imdbId, releaseTitle })
-          }
-          onPreviewMedia={(item) => setPreviewItem(item)}
-        />
-      </div>
-
-      <div
-        className={
-          activeView === 'downloads'
-            ? 'flex-1 flex flex-col overflow-hidden'
-            : 'hidden'
-        }
-      >
-        <DownloadQueueTable
-          tasks={telemetry.tasks}
-          selectedGid={selectedTask?.gid || null}
-          onSelectTask={(gid) => setSelectedGid(gid)}
-          onOpenSubtitleInspector={(task) => {
-            setSelectedGid(task.gid);
-            setInspectorTab('subtitles');
-          }}
-          onTogglePauseResume={(task) => {
-            if (task.status === 'active') {
-              void window.kinetix.pauseDownload(task.gid);
-            } else {
-              void window.kinetix.resumeDownload(task.gid);
-            }
-          }}
-          onOpenTaskFolder={(task) => void window.kinetix.openFolder(task.filePath)}
-          onRemoveTask={(task, deleteFiles) =>
-            void window.kinetix.removeDownload(task.gid, deleteFiles)
-          }
-          onClearCompleted={() => {
-            void window.kinetix.clearCompletedDownloads();
-            pushToast('Cleared Completed Tasks', 'Downloaded video & subtitle files kept on disk');
-          }}
-          onSwitchToSearch={() => setActiveView('search')}
+          securityStatus={securityStatus}
+          repoSummary={repoSummary}
+          resolvedTheme={resolvedTheme}
+          globalDownloadSpeed={telemetry.globalDownloadSpeed}
+          globalUploadSpeed={telemetry.globalUploadSpeed}
+          aria2Connected={telemetry.aria2Connected}
+          activeCount={telemetry.activeCount}
+          totalTaskCount={telemetry.tasks.length}
           onOpenAddModal={() => setIsAddModalOpen(true)}
+          onOpenRepoModal={() => setIsRepoModalOpen(true)}
+          onOpenSettingsModal={(tab = 'general') => {
+            setSettingsInitialTab(tab);
+            setIsSettingsOpen(true);
+          }}
+          onOpenAboutModal={() => setIsAboutModalOpen(true)}
+          onToggleTheme={handleToggleTheme}
+          onChangeLanguage={handleChangeLanguage}
+          onLockNow={handleLockNow}
+          onResumeSelected={() => {
+            if (selectedTask) void window.kinetix.resumeDownload(selectedTask.gid);
+          }}
+          onPauseSelected={() => {
+            if (selectedTask) void window.kinetix.pauseDownload(selectedTask.gid);
+          }}
+          onResumeAll={() => void window.kinetix.resumeAllDownloads()}
+          onPauseAll={() => void window.kinetix.pauseAllDownloads()}
+          onRemoveSelected={() => {
+            if (selectedTask) void window.kinetix.removeDownload(selectedTask.gid, false);
+          }}
+          onOpenFolder={() =>
+            void window.kinetix.openFolder(selectedTask?.filePath || settings.downloadDir)
+          }
+          onToggleSpeedLimiter={handleToggleSpeedLimiter}
+          onToggleSubtitleLang={handleToggleSubtitleLang}
+        />
+
+        {/* Main Workspace Views */}
+        <div
+          className={
+            activeView === 'search' ? 'flex-1 flex flex-col overflow-hidden' : 'hidden'
+          }
+        >
+          <SearchDiscoveryView
+            settings={settings}
+            repoSummary={repoSummary}
+            repoVersion={repoVersion}
+            searchInputRef={searchInputRef}
+            onStartDownload={handleStartFromSearch}
+            onOpenQueue={() => setActiveView('downloads')}
+            onOpenRepoModal={() => setIsRepoModalOpen(true)}
+            onRepositoryChanged={handleRepositoryChanged}
+            onPreviewSubtitles={(imdbId, releaseTitle) =>
+              setSubPreview({ imdbId, releaseTitle })
+            }
+            onPreviewMedia={(item) => setPreviewItem(item)}
+          />
+        </div>
+
+        <div
+          className={
+            activeView === 'downloads' ? 'flex-1 flex flex-col overflow-hidden' : 'hidden'
+          }
+        >
+          <DownloadQueueTable
+            tasks={telemetry.tasks}
+            selectedGid={selectedTask?.gid || null}
+            onSelectTask={(gid) => setSelectedGid(gid)}
+            onOpenSubtitleInspector={(task) => {
+              setSelectedGid(task.gid);
+              setInspectorTab('subtitles');
+            }}
+            onTogglePauseResume={(task) => {
+              if (task.status === 'active') {
+                void window.kinetix.pauseDownload(task.gid);
+              } else {
+                void window.kinetix.resumeDownload(task.gid);
+              }
+            }}
+            onOpenTaskFolder={(task) => void window.kinetix.openFolder(task.filePath)}
+            onRemoveTask={(task, deleteFiles) =>
+              void window.kinetix.removeDownload(task.gid, deleteFiles)
+            }
+            onClearCompleted={() => {
+              void window.kinetix.clearCompletedDownloads();
+              pushToast(
+                'Cleared Completed Tasks',
+                'Downloaded video & subtitle files kept on disk'
+              );
+            }}
+            onSwitchToSearch={() => setActiveView('search')}
+            onOpenAddModal={() => setIsAddModalOpen(true)}
+            settings={settings}
+            onToggleShutdownOnComplete={async () => {
+              const updated = await window.kinetix.updateSettings({
+                shutdownOnComplete: !settings.shutdownOnComplete,
+              });
+              setSettings(updated);
+            }}
+          />
+
+          <InspectorDrawer
+            task={selectedTask}
+            activeTab={inspectorTab}
+            onTabChange={setInspectorTab}
+            onSubtitleSaved={handleSubtitleSaved}
+          />
+        </div>
+
+        {/* Compact Desktop Footer Status Bar */}
+        <footer className="h-7 bg-[#0c1018] border-t border-[#1f293d] px-3.5 flex items-center justify-between gap-3 text-[11px] text-slate-400 font-mono shrink-0">
+          <div className="flex items-center gap-2.5 truncate">
+            <span className="flex items-center gap-1.5 text-slate-300">
+              <HardDrive className="w-3 h-3 text-blue-400 shrink-0" />
+              <span className="truncate max-w-[180px] sm:max-w-xs">{settings.downloadDir}</span>
+            </span>
+            <span className="hidden md:inline text-slate-700">|</span>
+            <span className="hidden md:inline text-slate-400">
+              Split: {settings.splitSegments}x • Conn: {settings.maxConnectionsPerServer}
+            </span>
+          </div>
+
+          <div className="hidden xl:flex items-center gap-2 text-slate-500">
+            <Keyboard className="w-3 h-3" />
+            <span>
+              Ctrl+K Search • Ctrl+D Queue • Ctrl+N Add URL • Ctrl+L Lock • Ctrl+Shift+L Theme
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <span className="text-slate-400 hidden sm:inline">Crafted by</span>
+            <button
+              type="button"
+              onClick={() => void window.kinetix.openExternal('https://arham.dev')}
+              className="inline-flex items-center gap-1 font-sans font-semibold text-blue-400 hover:text-blue-300 transition"
+              title="Visit Arham Eskafi's website (https://arham.dev)"
+            >
+              <Globe className="w-3 h-3" />
+              <span>Arham Eskafi (arham.dev)</span>
+            </button>
+            <span className="text-slate-700">•</span>
+            <button
+              type="button"
+              onClick={() => setIsAboutModalOpen(true)}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 font-sans font-semibold transition"
+              title="Send a rating or feedback to me@arham.dev"
+            >
+              <Star className="w-2.5 h-2.5 fill-amber-400 text-amber-400" />
+              <span>Rate & Feedback</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => void window.kinetix.openExternal('mailto:me@arham.dev')}
+              className="hidden md:inline-flex items-center gap-1 text-slate-400 hover:text-emerald-300 transition"
+              title="Email me@arham.dev"
+            >
+              <Mail className="w-3 h-3 text-emerald-400" />
+              <span>me@arham.dev</span>
+            </button>
+          </div>
+        </footer>
+
+        {/* Floating Non-Intrusive Toast Notification Stack */}
+        {toasts.length > 0 && (
+          <div className="fixed bottom-9 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none">
+            {toasts.map((t) => (
+              <div
+                key={t.id}
+                className={`pointer-events-auto p-3 rounded-xl border shadow-xl kinetix-glass flex items-start justify-between gap-2.5 text-xs transition-all ${
+                  t.type === 'error'
+                    ? 'border-red-500/40 text-red-200'
+                    : 'border-emerald-500/40 text-slate-100'
+                }`}
+              >
+                <div className="flex items-start gap-2.5 min-w-0">
+                  {t.type === 'error' ? (
+                    <AlertCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+                  ) : (
+                    <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                  )}
+                  <div className="min-w-0">
+                    <div className="font-semibold truncate">{t.title}</div>
+                    {t.subtitle && (
+                      <div className="text-[11px] text-slate-400 truncate mt-0.5">
+                        {t.subtitle}
+                      </div>
+                    )}
+                    {t.actionLabel && t.onAction && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          t.onAction?.();
+                          setToasts((prev) => prev.filter((item) => item.id !== t.id));
+                        }}
+                        className="mt-1.5 px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-semibold transition"
+                      >
+                        {t.actionLabel}
+                      </button>
+                    )}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setToasts((prev) => prev.filter((item) => item.id !== t.id))
+                  }
+                  className="text-slate-400 hover:text-white p-0.5"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* Modals */}
+        <AddUrlModal
+          isOpen={isAddModalOpen}
           settings={settings}
-          onToggleShutdownOnComplete={async () => {
-            const updated = await window.kinetix.updateSettings({
-              shutdownOnComplete: !settings.shutdownOnComplete,
-            });
+          onClose={() => setIsAddModalOpen(false)}
+          onAdd={handleAddDownload}
+        />
+
+        <RepositoryManagerModal
+          isOpen={isRepoModalOpen}
+          onClose={() => setIsRepoModalOpen(false)}
+          onRepositoryChanged={handleRepositoryChanged}
+          onNotify={pushToast}
+        />
+
+        <SettingsModal
+          isOpen={isSettingsOpen}
+          initialTab={settingsInitialTab}
+          settings={settings}
+          onClose={() => setIsSettingsOpen(false)}
+          onSecurityChanged={(st) => setSecurityStatus(st)}
+          onSave={async (partial) => {
+            const updated = await window.kinetix.updateSettings(partial);
             setSettings(updated);
+            pushToast('Configuration Saved', 'Engine, language & subtitle preferences updated');
           }}
         />
 
-        <InspectorDrawer
-          task={selectedTask}
-          activeTab={inspectorTab}
-          onTabChange={setInspectorTab}
-          onSubtitleSaved={handleSubtitleSaved}
+        <SubtitlePreviewModal
+          isOpen={Boolean(subPreview)}
+          imdbId={subPreview?.imdbId || 'tt15239678'}
+          releaseTitle={subPreview?.releaseTitle || ''}
+          downloadDir={settings.downloadDir}
+          onClose={() => setSubPreview(null)}
+        />
+
+        <AboutFeedbackModal
+          isOpen={isAboutModalOpen}
+          onClose={() => setIsAboutModalOpen(false)}
+          onNotify={(title, subtitle) => pushToast(title, subtitle)}
+        />
+
+        <MediaPreviewModal
+          item={previewItem}
+          onClose={() => setPreviewItem(null)}
+          onSelectReleaseDownload={handleStartFromSearch}
+          autoSubDefault={settings.autoDownloadSubtitles}
+          hasRealDebrid={Boolean(settings.realDebridApiKey)}
         />
       </div>
-
-      {/* Compact Desktop Footer Status Bar with Creator Branding & Feedback Link */}
-      <footer className="h-7 bg-[#0c1018] border-t border-[#1f293d] px-3.5 flex items-center justify-between gap-3 text-[11px] text-slate-400 font-mono shrink-0">
-        <div className="flex items-center gap-2.5 truncate">
-          <span className="flex items-center gap-1.5 text-slate-300">
-            <HardDrive className="w-3 h-3 text-blue-400 shrink-0" />
-            <span className="truncate max-w-[180px] sm:max-w-xs">{settings.downloadDir}</span>
-          </span>
-          <span className="hidden md:inline text-slate-700">|</span>
-          <span className="hidden md:inline text-slate-400">
-            Split: {settings.splitSegments}x • Conn: {settings.maxConnectionsPerServer}
-          </span>
-        </div>
-
-        <div className="hidden xl:flex items-center gap-2 text-slate-500">
-          <Keyboard className="w-3 h-3" />
-          <span>Ctrl+K Search • Ctrl+D Queue • Ctrl+N Add URL • Ctrl+Shift+L Theme</span>
-        </div>
-
-        {/* Creator Identity: Arham Eskafi • arham.dev • me@arham.dev */}
-        <div className="flex items-center gap-2 shrink-0">
-          <span className="text-slate-400 hidden sm:inline">Crafted by</span>
-          <button
-            type="button"
-            onClick={() => void window.kinetix.openExternal('https://arham.dev')}
-            className="inline-flex items-center gap-1 font-sans font-semibold text-blue-400 hover:text-blue-300 transition"
-            title="Visit Arham Eskafi's website (https://arham.dev)"
-          >
-            <Globe className="w-3 h-3" />
-            <span>Arham Eskafi (arham.dev)</span>
-          </button>
-          <span className="text-slate-700">•</span>
-          <button
-            type="button"
-            onClick={() => setIsAboutModalOpen(true)}
-            className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 font-sans font-semibold transition"
-            title="Send a rating or feedback to me@arham.dev"
-          >
-            <Star className="w-2.5 h-2.5 fill-amber-400 text-amber-400" />
-            <span>Rate & Feedback</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => void window.kinetix.openExternal('mailto:me@arham.dev')}
-            className="hidden md:inline-flex items-center gap-1 text-slate-400 hover:text-emerald-300 transition"
-            title="Email me@arham.dev"
-          >
-            <Mail className="w-3 h-3 text-emerald-400" />
-            <span>me@arham.dev</span>
-          </button>
-        </div>
-      </footer>
-
-      {/* Floating Non-Intrusive Toast Notification Stack */}
-      {toasts.length > 0 && (
-        <div className="fixed bottom-9 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none">
-          {toasts.map((t) => (
-            <div
-              key={t.id}
-              className={`pointer-events-auto p-3 rounded-xl border shadow-xl kinetix-glass flex items-start justify-between gap-2.5 text-xs transition-all ${
-                t.type === 'error'
-                  ? 'border-red-500/40 text-red-200'
-                  : 'border-emerald-500/40 text-slate-100'
-              }`}
-            >
-              <div className="flex items-start gap-2.5 min-w-0">
-                {t.type === 'error' ? (
-                  <AlertCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
-                ) : (
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-                )}
-                <div className="min-w-0">
-                  <div className="font-semibold truncate">{t.title}</div>
-                  {t.subtitle && (
-                    <div className="text-[11px] text-slate-400 truncate mt-0.5">
-                      {t.subtitle}
-                    </div>
-                  )}
-                  {t.actionLabel && t.onAction && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        t.onAction?.();
-                        setToasts((prev) => prev.filter((item) => item.id !== t.id));
-                      }}
-                      className="mt-1.5 px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-semibold transition"
-                    >
-                      {t.actionLabel}
-                    </button>
-                  )}
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() =>
-                  setToasts((prev) => prev.filter((item) => item.id !== t.id))
-                }
-                className="text-slate-400 hover:text-white p-0.5"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* Modals */}
-      <AddUrlModal
-        isOpen={isAddModalOpen}
-        settings={settings}
-        onClose={() => setIsAddModalOpen(false)}
-        onAdd={handleAddDownload}
-      />
-
-      <SettingsModal
-        isOpen={isSettingsOpen}
-        settings={settings}
-        onClose={() => setIsSettingsOpen(false)}
-        onSave={async (partial) => {
-          const updated = await window.kinetix.updateSettings(partial);
-          setSettings(updated);
-          pushToast('Configuration Saved', 'Engine and subtitle preferences updated');
-        }}
-      />
-
-      <SubtitlePreviewModal
-        isOpen={Boolean(subPreview)}
-        imdbId={subPreview?.imdbId || 'tt15239678'}
-        releaseTitle={subPreview?.releaseTitle || ''}
-        downloadDir={settings.downloadDir}
-        onClose={() => setSubPreview(null)}
-      />
-
-      <AboutFeedbackModal
-        isOpen={isAboutModalOpen}
-        onClose={() => setIsAboutModalOpen(false)}
-        onNotify={(title, subtitle) => pushToast(title, subtitle)}
-      />
-
-      <MediaPreviewModal
-        item={previewItem}
-        onClose={() => setPreviewItem(null)}
-        onSelectReleaseDownload={handleStartFromSearch}
-        autoSubDefault={settings.autoDownloadSubtitles}
-        hasRealDebrid={Boolean(settings.realDebridApiKey)}
-      />
-    </div>
+    </I18nProvider>
   );
 };
 

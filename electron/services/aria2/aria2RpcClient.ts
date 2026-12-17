@@ -13,7 +13,7 @@ import type {
 } from '../../../src/types/ipc';
 import { appStore } from '../store/appStore';
 import { subtitleService } from '../subtitles/subtitleService';
-import { aria2Sidecar, FAST_PUBLIC_TRACKERS } from './aria2Sidecar';
+import { aria2Sidecar, getActiveTrackers } from './aria2Sidecar';
 
 interface PendingRpcCall {
   resolve: (val: any) => void;
@@ -488,6 +488,8 @@ export class Aria2Controller {
     const filePath = path.join(targetDir, fileName);
 
     let rpcGid: string | null = null;
+    const activeTrackers = getActiveTrackers();
+    const btTrackerCsv = activeTrackers.join(',');
 
     if (isLocalTorrent && fs.existsSync(input)) {
       const torrentBase64 = fs.readFileSync(input).toString('base64');
@@ -496,7 +498,7 @@ export class Aria2Controller {
         [],
         {
           dir: targetDir,
-          'bt-tracker': FAST_PUBLIC_TRACKERS.join(','),
+          ...(btTrackerCsv ? { 'bt-tracker': btTrackerCsv } : {}),
           'seed-time': '0',
         },
       ]);
@@ -514,7 +516,7 @@ export class Aria2Controller {
             [],
             {
               dir: targetDir,
-              'bt-tracker': FAST_PUBLIC_TRACKERS.join(','),
+              ...(btTrackerCsv ? { 'bt-tracker': btTrackerCsv } : {}),
               'seed-time': '0',
             },
           ]);
@@ -535,7 +537,9 @@ export class Aria2Controller {
         // Do NOT set `out` on Magnet/Torrent downloads: let BitTorrent metadata determine the real video filename
         options['follow-torrent'] = 'true';
         options['bt-save-metadata'] = 'false';
-        options['bt-tracker'] = FAST_PUBLIC_TRACKERS.join(',');
+        if (btTrackerCsv) {
+          options['bt-tracker'] = btTrackerCsv;
+        }
         options['seed-time'] = '0';
       } else {
         options.out = fileName;
@@ -578,7 +582,7 @@ export class Aria2Controller {
       speedHistory: [0],
       peers: [],
       trackers: isTorrent
-        ? FAST_PUBLIC_TRACKERS.slice(0, 5).map((url) => ({
+        ? activeTrackers.slice(0, 5).map((url) => ({
             url,
             status: 'working',
             seeders: 0,

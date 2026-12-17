@@ -11,6 +11,7 @@
     "launch": "bash scripts/launch-deck.sh",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
+    "test": "node scripts/run-tests.js",
     "package": "npm run build && electron-builder",
     "package:linux": "node scripts/package-linux.js",
     "package:win": "node scripts/package-win.js",

@@ -1,0 +1,1767 @@
+{
+  "schema": "kinetix-repository-v1",
+  "name": "Kinetix Official Default Repository",
+  "description": "Complete default Kinetix repository containing public BitTorrent trackers, live search/metadata provider endpoints (Cinemeta, Torrentio, YTS, EZTV, Archive.org, OpenSubtitles v3), curated Global, Iranian, World & Open-Source/FOSS catalogs, trailer IDs, and Persian bilingual aliases.",
+  "version": "1.0.0",
+  "author": "Arham Eskafi (arham.dev)",
+  "homepage": "https://github.com/aeskafi/kinetix",
+  "updatedAt": "2026-12-17T07:42:03.826Z",
+  "trackerSubscriptions": [
+    {
+      "id": "sub-kinetix-default-trackers",
+      "name": "Kinetix Default Public Trackers",
+      "url": "https://raw.githubusercontent.com/aeskafi/kinetix/main/kinetix-default-trackers.txt",
+      "enabled": true
+    },
+    {
+      "id": "sub-ngosang-best",
+      "name": "ngosang/trackerslist (Best 20 Trackers)",
+      "url": "https://raw.githubusercontent.com/ngosang/trackerslist/master/trackers_best.txt",
+      "enabled": false
+    }
+  ],
+  "trackers": [
+    {
+      "url": "udp://tracker.opentrackr.org:1337/announce",
+      "enabled": true,
+      "source": "Kinetix Default"
+    },
+    {
+      "url": "udp://open.demonii.com:1337/announce",
+      "enabled": true,
+      "source": "Kinetix Default"
+    },
+    {
+      "url": "udp://open.stealth.si:80/announce",
+      "enabled": true,
+      "source": "Kinetix Default"
+    },
+    {
+      "url": "udp://exodus.desync.com:6969/announce",
+      "enabled": true,
+      "source": "Kinetix Default"
+    },
+    {
+      "url": "udp://tracker.torrent.eu.org:451/announce",
+      "enabled": true,
+      "source": "Kinetix Default"
+    },
+    {
+      "url": "udp://tracker.openbittorrent.com:6969/announce",
+      "enabled": true,
+      "source": "Kinetix Default"
+    },
+    {
+      "url": "udp://explodie.org:6969/announce",
+      "enabled": true,
+      "source": "Kinetix Default"
+    },
+    {
+      "url": "udp://tracker.moeking.me:6969/announce",
+      "enabled": true,
+      "source": "Kinetix Default"
+    },
+    {
+      "url": "udp://uploads.gamecoast.net:6969/announce",
+      "enabled": true,
+      "source": "Kinetix Default"
+    },
+    {
+      "url": "udp://tracker1.bt.moack.co.kr:80/announce",
+      "enabled": true,
+      "source": "Kinetix Default"
+    },
+    {
+      "url": "udp://tracker.theoks.net:6969/announce",
+      "enabled": true,
+      "source": "Kinetix Default"
+    },
+    {
+      "url": "udp://tracker-udp.gbitt.info:80/announce",
+      "enabled": true,
+      "source": "Kinetix Default"
+    },
+    {
+      "url": "udp://tracker.tiny-vps.com:6969/announce",
+      "enabled": true,
+      "source": "Kinetix Default"
+    },
+    {
+      "url": "udp://retracker01-msk-virt.corbina.net:80/announce",
+      "enabled": true,
+      "source": "Kinetix Default"
+    },
+    {
+      "url": "udp://opentracker.io:6969/announce",
+      "enabled": true,
+      "source": "Kinetix Default"
+    },
+    {
+      "url": "udp://bt1.archive.org:6969/announce",
+      "enabled": true,
+      "source": "Kinetix Default"
+    },
+    {
+      "url": "udp://bt2.archive.org:6969/announce",
+      "enabled": true,
+      "source": "Kinetix Default"
+    },
+    {
+      "url": "udp://tracker.dler.org:6969/announce",
+      "enabled": true,
+      "source": "Kinetix Default"
+    },
+    {
+      "url": "udp://tracker.bittor.pw:1337/announce",
+      "enabled": true,
+      "source": "Kinetix Default"
+    },
+    {
+      "url": "udp://p4p.arenabg.com:1337/announce",
+      "enabled": true,
+      "source": "Kinetix Default"
+    },
+    {
+      "url": "udp://movies.zsw.ca:6969/announce",
+      "enabled": true,
+      "source": "Kinetix Default"
+    },
+    {
+      "url": "udp://tracker.filemail.com:6969/announce",
+      "enabled": true,
+      "source": "Kinetix Default"
+    },
+    {
+      "url": "udp://ipv4.tracker.harry.lu:80/announce",
+      "enabled": true,
+      "source": "Kinetix Default"
+    },
+    {
+      "url": "http://tracker.opentrackr.org:1337/announce",
+      "enabled": true,
+      "source": "Kinetix Default"
+    },
+    {
+      "url": "http://tracker.openbittorrent.com:80/announce",
+      "enabled": true,
+      "source": "Kinetix Default"
+    },
+    {
+      "url": "http://bt1.archive.org:6969/announce",
+      "enabled": true,
+      "source": "Kinetix Default"
+    },
+    {
+      "url": "https://tracker.tamersunion.org:443/announce",
+      "enabled": true,
+      "source": "Kinetix Default"
+    },
+    {
+      "url": "https://tracker.gbitt.info:443/announce",
+      "enabled": true,
+      "source": "Kinetix Default"
+    }
+  ],
+  "providers": [
+    {
+      "id": "prov-cinemeta",
+      "name": "Cinemeta (Stremio Global Metadata & Top Charts)",
+      "kind": "cinemeta",
+      "baseUrl": "https://v3-cinemeta.strem.io",
+      "enabled": true,
+      "description": "Live trending Movies, TV Series, posters, synopses & official YouTube trailers"
+    },
+    {
+      "id": "prov-torrentio",
+      "name": "Torrentio Multi-Tracker Stream Indexer",
+      "kind": "torrentio",
+      "baseUrl": "https://torrentio.strem.fun",
+      "enabled": true,
+      "description": "Aggregates high-seed 4K/1080p/720p movie & TV episode magnet releases"
+    },
+    {
+      "id": "prov-yts-mx",
+      "name": "YTS.mx Official API",
+      "kind": "yts",
+      "baseUrl": "https://yts.mx/api/v2/list_movies.json",
+      "enabled": true,
+      "description": "High-efficiency 720p/1080p/2160p movie releases & popular charts"
+    },
+    {
+      "id": "prov-yts-lt",
+      "name": "YTS.lt Backup Mirror API",
+      "kind": "yts",
+      "baseUrl": "https://yts.lt/api/v2/list_movies.json",
+      "enabled": true,
+      "description": "Automatic failover mirror for YTS movie catalog"
+    },
+    {
+      "id": "prov-eztv",
+      "name": "EZTV Official TV Series API",
+      "kind": "eztv",
+      "baseUrl": "https://eztvx.to/api/get-torrents",
+      "enabled": true,
+      "description": "High-seed TV series episode index by IMDb ID"
+    },
+    {
+      "id": "prov-archive-org",
+      "name": "Internet Archive Open Video & FOSS Collections",
+      "kind": "archive",
+      "baseUrl": "https://archive.org",
+      "enabled": true,
+      "description": "Open-source movies, documentaries, public domain cinema & direct 16-split HTTPS streams"
+    },
+    {
+      "id": "prov-opensubtitles-v3",
+      "name": "OpenSubtitles v3 Public (Zero-Config Subtitles)",
+      "kind": "subtitles_v3",
+      "baseUrl": "https://opensubtitles-v3.strem.io/subtitles",
+      "enabled": true,
+      "description": "Zero-config multi-language (FA/EN/AR/TR) subtitle lookup by IMDb ID"
+    }
+  ],
+  "catalogPacks": [
+    {
+      "id": "pack-global-famous",
+      "name": "Global Famous Movies & Prestige Series",
+      "region": "global",
+      "enabled": true,
+      "description": "Iconic global cinema & TV series with verified high-seed releases and trailers",
+      "items": [
+        {
+          "id": "showcase-tt15239678",
+          "imdbId": "tt15239678",
+          "title": "Dune: Part Two",
+          "language": "English",
+          "region": "global",
+          "year": 2024,
+          "type": "movie",
+          "rating": 8.6,
+          "runtime": "2h 46m",
+          "director": "Denis Villeneuve",
+          "cast": [
+            "Timothée Chalamet",
+            "Zendaya",
+            "Rebecca Ferguson",
+            "Javier Bardem"
+          ],
+          "posterUrl": "https://images.metahub.space/poster/medium/tt15239678/img",
+          "backdropUrl": "https://images.metahub.space/background/medium/tt15239678/img",
+          "trailerYoutubeId": "Way9Dexny3w",
+          "featured": true,
+          "synopsis": "Paul Atreides unites with Chani and the Fremen while on a warpath of revenge against the conspirators who destroyed his family.",
+          "genres": [
+            "Sci-Fi",
+            "Adventure",
+            "Drama"
+          ],
+          "releases": [
+            {
+              "id": "rel-dune2-1080p-yify",
+              "title": "Dune.Part.Two.2024.1080p.WEBRip.x264.AAC5.1-YIFY",
+              "quality": "1080p",
+              "source": "WEBRip",
+              "releaseGroup": "YIFY",
+              "sizeBytes": 2963527434,
+              "sizeFormatted": "2.76 GB",
+              "seeds": 1341,
+              "peers": 320,
+              "magnetUri": "magnet:?xt=urn:btih:2770fe270845674966e184be60ed1be0fe494f3a&dn=Dune.Part.Two.2024.1080p.WEBRip.x264.AAC5.1-YIFY",
+              "provider": "YTS",
+              "tracker": "YTS Official",
+              "imdbId": "tt15239678",
+              "infoHash": "2770fe270845674966e184be60ed1be0fe494f3a"
+            },
+            {
+              "id": "rel-dune2-720p-bluray",
+              "title": "Dune.Part.Two.2024.720p.BluRay.x264-YIFY",
+              "quality": "720p",
+              "source": "BluRay",
+              "releaseGroup": "YIFY",
+              "sizeBytes": 1599875317,
+              "sizeFormatted": "1.49 GB",
+              "seeds": 337,
+              "peers": 84,
+              "magnetUri": "magnet:?xt=urn:btih:82322840619ece8bb1722acfd815828b93f76557&dn=Dune.Part.Two.2024.720p.BluRay.x264-YIFY",
+              "provider": "YTS",
+              "tracker": "YTS / ThePirateBay",
+              "imdbId": "tt15239678",
+              "infoHash": "82322840619ece8bb1722acfd815828b93f76557"
+            },
+            {
+              "id": "rel-dune2-2160p-flux",
+              "title": "Dune.Part.Two.2024.2160p.WEB-DL.DDP5.1.Atmos.DV.HDR.H.265-FLUX",
+              "quality": "2160p",
+              "source": "WEB-DL",
+              "releaseGroup": "FLUX",
+              "sizeBytes": 31417681510,
+              "sizeFormatted": "29.26 GB",
+              "seeds": 593,
+              "peers": 140,
+              "magnetUri": "magnet:?xt=urn:btih:4950a74e1461e71a356c1919026e8c0bbdc4d2ed&dn=Dune.Part.Two.2024.2160p.WEB-DL.DDP5.1.Atmos.DV.HDR.H.265-FLUX",
+              "provider": "Torrentio",
+              "tracker": "TorrentGalaxy",
+              "imdbId": "tt15239678",
+              "infoHash": "4950a74e1461e71a356c1919026e8c0bbdc4d2ed"
+            }
+          ]
+        },
+        {
+          "id": "showcase-tt15398776",
+          "imdbId": "tt15398776",
+          "title": "Oppenheimer",
+          "language": "English",
+          "region": "global",
+          "year": 2023,
+          "type": "movie",
+          "rating": 8.9,
+          "runtime": "3h 00m",
+          "director": "Christopher Nolan",
+          "cast": [
+            "Cillian Murphy",
+            "Emily Blunt",
+            "Matt Damon",
+            "Robert Downey Jr."
+          ],
+          "posterUrl": "https://images.metahub.space/poster/medium/tt15398776/img",
+          "backdropUrl": "https://images.metahub.space/background/medium/tt15398776/img",
+          "trailerYoutubeId": "uYPbbksJxIg",
+          "featured": true,
+          "synopsis": "The story of American scientist J. Robert Oppenheimer and his role in the development of the atomic bomb.",
+          "genres": [
+            "Biography",
+            "Drama",
+            "History"
+          ],
+          "releases": [
+            {
+              "id": "rel-opp-1080p-galaxyrg",
+              "title": "Oppenheimer.2023.1080p.BluRay.DD5.1.x264-GalaxyRG",
+              "quality": "1080p",
+              "source": "BluRay",
+              "releaseGroup": "GalaxyRG",
+              "sizeBytes": 2168958484,
+              "sizeFormatted": "2.02 GB",
+              "seeds": 1111,
+              "peers": 280,
+              "magnetUri": "magnet:?xt=urn:btih:491aa0e19cbdb03b100961db82315c08643a6139&dn=Oppenheimer.2023.1080p.BluRay.DD5.1.x264-GalaxyRG",
+              "provider": "Torrentio",
+              "tracker": "TorrentGalaxy / TPB",
+              "imdbId": "tt15398776",
+              "infoHash": "491aa0e19cbdb03b100961db82315c08643a6139"
+            },
+            {
+              "id": "rel-opp-720p-yify",
+              "title": "Oppenheimer.2023.720p.BluRay.x264.AAC-YIFY",
+              "quality": "720p",
+              "source": "BluRay",
+              "releaseGroup": "YIFY",
+              "sizeBytes": 1739461754,
+              "sizeFormatted": "1.62 GB",
+              "seeds": 257,
+              "peers": 65,
+              "magnetUri": "magnet:?xt=urn:btih:7d2e222138aef25ffe38577e4cb9ad04e7d30356&dn=Oppenheimer.2023.720p.BluRay.x264.AAC-YIFY",
+              "provider": "YTS",
+              "tracker": "YTS Official",
+              "imdbId": "tt15398776",
+              "infoHash": "7d2e222138aef25ffe38577e4cb9ad04e7d30356"
+            },
+            {
+              "id": "rel-opp-2160p-qxr",
+              "title": "Oppenheimer.2023.2160p.BluRay.x265.HEVC.10bit.HDR.AAC5.1-QxR",
+              "quality": "2160p",
+              "source": "BluRay",
+              "releaseGroup": "QxR",
+              "sizeBytes": 18253611008,
+              "sizeFormatted": "17.00 GB",
+              "seeds": 194,
+              "peers": 52,
+              "magnetUri": "magnet:?xt=urn:btih:ed624ad789ccae4494fc9bc75f249c1dd54ce764&dn=Oppenheimer.2023.2160p.BluRay.x265.HEVC.10bit.HDR.AAC5.1-QxR",
+              "provider": "Torrentio",
+              "tracker": "1337x",
+              "imdbId": "tt15398776",
+              "infoHash": "ed624ad789ccae4494fc9bc75f249c1dd54ce764"
+            }
+          ]
+        },
+        {
+          "id": "showcase-tt0816692",
+          "imdbId": "tt0816692",
+          "title": "Interstellar",
+          "language": "English",
+          "region": "global",
+          "year": 2014,
+          "type": "movie",
+          "rating": 8.7,
+          "runtime": "2h 49m",
+          "director": "Christopher Nolan",
+          "cast": [
+            "Matthew McConaughey",
+            "Anne Hathaway",
+            "Jessica Chastain",
+            "Michael Caine"
+          ],
+          "posterUrl": "https://images.metahub.space/poster/medium/tt0816692/img",
+          "backdropUrl": "https://images.metahub.space/background/medium/tt0816692/img",
+          "trailerYoutubeId": "zSWdZVtXT7E",
+          "featured": true,
+          "synopsis": "When Earth becomes uninhabitable in the future, a farmer and ex-NASA pilot, Joseph Cooper, is tasked to pilot a spacecraft, along with a team of researchers, to find a new planet for humans.",
+          "genres": [
+            "Adventure",
+            "Drama",
+            "Sci-Fi"
+          ],
+          "releases": [
+            {
+              "id": "rel-inter-1080p-yify",
+              "title": "Interstellar.2014.1080p.BluRay.x264-YIFY",
+              "quality": "1080p",
+              "source": "BluRay",
+              "releaseGroup": "YIFY",
+              "sizeBytes": 2426656440,
+              "sizeFormatted": "2.26 GB",
+              "seeds": 1036,
+              "peers": 215,
+              "magnetUri": "magnet:?xt=urn:btih:89599bf4dc369a3a8eca26411c5ccf922d78b486&dn=Interstellar.2014.1080p.BluRay.x264-YIFY",
+              "provider": "YTS",
+              "tracker": "YTS Official",
+              "imdbId": "tt0816692",
+              "infoHash": "89599bf4dc369a3a8eca26411c5ccf922d78b486"
+            },
+            {
+              "id": "rel-inter-720p-yify",
+              "title": "Interstellar.2014.720p.BluRay.x264-YIFY",
+              "quality": "720p",
+              "source": "BluRay",
+              "releaseGroup": "YIFY",
+              "sizeBytes": 1095216660,
+              "sizeFormatted": "1.02 GB",
+              "seeds": 224,
+              "peers": 48,
+              "magnetUri": "magnet:?xt=urn:btih:6e88b3f25ba49d483d740a652bf013c341bc5373&dn=Interstellar.2014.720p.BluRay.x264-YIFY",
+              "provider": "YTS",
+              "tracker": "YTS Official",
+              "imdbId": "tt0816692",
+              "infoHash": "6e88b3f25ba49d483d740a652bf013c341bc5373"
+            },
+            {
+              "id": "rel-inter-2160p-uhd",
+              "title": "Interstellar.2014.2160p.UHD.BluRay.x265.10bit.HDR.DTS-HD.MA.5.1-RARBG",
+              "quality": "2160p",
+              "source": "BluRay",
+              "releaseGroup": "RARBG",
+              "sizeBytes": 18114024570,
+              "sizeFormatted": "16.87 GB",
+              "seeds": 183,
+              "peers": 40,
+              "magnetUri": "magnet:?xt=urn:btih:abf5451366b96d8c518a7f56820f7d247b11222d&dn=Interstellar.2014.2160p.UHD.BluRay.x265.10bit.HDR.DTS-HD.MA.5.1-RARBG",
+              "provider": "Torrentio",
+              "tracker": "1337x / RARBG",
+              "imdbId": "tt0816692",
+              "infoHash": "abf5451366b96d8c518a7f56820f7d247b11222d"
+            }
+          ]
+        },
+        {
+          "id": "showcase-tt0903747",
+          "imdbId": "tt0903747",
+          "title": "Breaking Bad",
+          "language": "English",
+          "region": "global",
+          "year": 2008,
+          "type": "series",
+          "rating": 9.5,
+          "totalSeasons": 5,
+          "runtime": "49m / ep",
+          "director": "Vince Gilligan",
+          "cast": [
+            "Bryan Cranston",
+            "Aaron Paul",
+            "Anna Gunn",
+            "Bob Odenkirk"
+          ],
+          "posterUrl": "https://images.metahub.space/poster/medium/tt0903747/img",
+          "backdropUrl": "https://images.metahub.space/background/medium/tt0903747/img",
+          "trailerYoutubeId": "HhesaQXLuRY",
+          "featured": true,
+          "synopsis": "A high school chemistry teacher diagnosed with inoperable lung cancer turns to manufacturing and selling methamphetamine in order to secure his family’s future.",
+          "genres": [
+            "Crime",
+            "Drama",
+            "Thriller"
+          ],
+          "needsReleaseFetch": true,
+          "releases": []
+        },
+        {
+          "id": "showcase-tt11198330",
+          "imdbId": "tt11198330",
+          "title": "House of the Dragon",
+          "language": "English",
+          "region": "global",
+          "year": 2022,
+          "type": "series",
+          "rating": 8.4,
+          "totalSeasons": 2,
+          "runtime": "60m / ep",
+          "director": "Ryan Condal & George R.R. Martin",
+          "cast": [
+            "Matt Smith",
+            "Emma D’Arcy",
+            "Olivia Cooke",
+            "Rhys Ifans"
+          ],
+          "posterUrl": "https://images.metahub.space/poster/medium/tt11198330/img",
+          "backdropUrl": "https://images.metahub.space/background/medium/tt11198330/img",
+          "trailerYoutubeId": "DotnJ7tTA34",
+          "synopsis": "An internal succession war within House Targaryen at the height of its power, 172 years before the birth of Daenerys Targaryen.",
+          "genres": [
+            "Action",
+            "Adventure",
+            "Drama"
+          ],
+          "releases": [
+            {
+              "id": "rel-hotd-1080p-ntb",
+              "title": "House.of.the.Dragon.S02E01.1080p.AMZN.WEB-DL.DDP5.1.H.264-NTb",
+              "quality": "1080p",
+              "source": "WEB-DL",
+              "releaseGroup": "NTb",
+              "sizeBytes": 3120000000,
+              "sizeFormatted": "2.91 GB",
+              "seeds": 640,
+              "peers": 150,
+              "magnetUri": "magnet:?xt=urn:btih:60ed5e183b690d9d0bfcf204a30ab6e7da3748da&dn=House.of.the.Dragon.S02E01.1080p.AMZN.WEB-DL.DDP5.1.H.264-NTb",
+              "provider": "Torrentio",
+              "tracker": "TorrentGalaxy / EZTV",
+              "imdbId": "tt11198330",
+              "infoHash": "60ed5e183b690d9d0bfcf204a30ab6e7da3748da"
+            },
+            {
+              "id": "rel-hotd-720p-galaxytv",
+              "title": "House.of.the.Dragon.S02E01.720p.AMZN.WEBRip.x264-GalaxyRG",
+              "quality": "720p",
+              "source": "WEBRip",
+              "releaseGroup": "GalaxyRG",
+              "sizeBytes": 1120000000,
+              "sizeFormatted": "1.04 GB",
+              "seeds": 410,
+              "peers": 95,
+              "magnetUri": "magnet:?xt=urn:btih:9d5cc01233fe77fd8e26e0a6c6becce0e826c3cd&dn=House.of.the.Dragon.S02E01.720p.AMZN.WEBRip.x264-GalaxyRG",
+              "provider": "Torrentio",
+              "tracker": "TorrentGalaxy",
+              "imdbId": "tt11198330",
+              "infoHash": "9d5cc01233fe77fd8e26e0a6c6becce0e826c3cd"
+            }
+          ]
+        },
+        {
+          "id": "showcase-tt11280740",
+          "imdbId": "tt11280740",
+          "title": "Severance",
+          "language": "English",
+          "region": "global",
+          "year": 2022,
+          "type": "series",
+          "rating": 8.7,
+          "totalSeasons": 2,
+          "runtime": "50m / ep",
+          "director": "Ben Stiller & Dan Erickson",
+          "cast": [
+            "Adam Scott",
+            "Britt Lower",
+            "Zach Cherry",
+            "John Turturro"
+          ],
+          "posterUrl": "https://images.metahub.space/poster/medium/tt11280740/img",
+          "backdropUrl": "https://images.metahub.space/background/medium/tt11280740/img",
+          "trailerYoutubeId": "xEQP4VVuyrY",
+          "synopsis": "Mark leads a team of office workers whose memories have been surgically divided between their work and personal lives. When a mysterious colleague appears outside of work, he begins a journey to discover the truth.",
+          "genres": [
+            "Sci-Fi",
+            "Mystery",
+            "Thriller",
+            "Drama"
+          ],
+          "needsReleaseFetch": true,
+          "releases": []
+        }
+      ]
+    },
+    {
+      "id": "pack-iranian-cinema",
+      "name": "Iranian Cinema & TV Classics (سینما و سریال ایرانی)",
+      "region": "iranian",
+      "enabled": true,
+      "description": "Acclaimed Iranian films & series with Persian native titles and Archive.org / BluRay releases",
+      "items": [
+        {
+          "id": "iran-series-tt3581932",
+          "imdbId": "tt3581932",
+          "title": "Paytakht (Capital)",
+          "nativeTitle": "پایتخت (فصل ۱ تا ۶)",
+          "language": "Persian (فارسی)",
+          "region": "iranian",
+          "year": 2011,
+          "type": "series",
+          "rating": 8.4,
+          "totalSeasons": 6,
+          "posterUrl": "https://images.metahub.space/poster/medium/tt3581932/img",
+          "synopsis": "The beloved Iranian family comedy-drama series following Naghi Mamouli, Arastoo, Homa, and Baba Panjali through unforgettable adventures across Iran.",
+          "genres": [
+            "Iranian",
+            "Comedy",
+            "Family",
+            "Drama"
+          ],
+          "releases": [
+            {
+              "id": "rel-paytakht-s05e01-http",
+              "title": "Paytakht.S05E01.720p.HDTV.Persian-IRIB.mp4",
+              "quality": "720p",
+              "source": "Direct HTTP",
+              "releaseGroup": "Archive.org",
+              "sizeBytes": 428939561,
+              "sizeFormatted": "409.07 MB",
+              "seeds": 240,
+              "peers": 16,
+              "directUrl": "https://archive.org/download/paytakht-s05/Paytakht_S05E01.mp4",
+              "provider": "ArchiveOrg",
+              "tracker": "Archive.org Direct HTTPS (16-Split)",
+              "resumable": true,
+              "imdbId": "tt3581932"
+            },
+            {
+              "id": "rel-paytakht-s05e02-http",
+              "title": "Paytakht.S05E02.720p.HDTV.Persian-IRIB.mp4",
+              "quality": "720p",
+              "source": "Direct HTTP",
+              "releaseGroup": "Archive.org",
+              "sizeBytes": 455204563,
+              "sizeFormatted": "434.12 MB",
+              "seeds": 210,
+              "peers": 16,
+              "directUrl": "https://archive.org/download/paytakht-s05/Paytakht_S05E02.mp4",
+              "provider": "ArchiveOrg",
+              "tracker": "Archive.org Direct HTTPS (16-Split)",
+              "resumable": true,
+              "imdbId": "tt3581932"
+            },
+            {
+              "id": "rel-paytakht-s05e03-http",
+              "title": "Paytakht.S05E03.720p.HDTV.Persian-IRIB.mp4",
+              "quality": "720p",
+              "source": "Direct HTTP",
+              "releaseGroup": "Archive.org",
+              "sizeBytes": 432164428,
+              "sizeFormatted": "412.14 MB",
+              "seeds": 195,
+              "peers": 16,
+              "directUrl": "https://archive.org/download/paytakht-s05/Paytakht_S05E03.mp4",
+              "provider": "ArchiveOrg",
+              "tracker": "Archive.org Direct HTTPS (16-Split)",
+              "resumable": true,
+              "imdbId": "tt3581932"
+            },
+            {
+              "id": "rel-paytakht-s03e01-http",
+              "title": "Paytakht.S03E01.720p.HDTV.Persian-IRIB.mp4",
+              "quality": "720p",
+              "source": "Direct HTTP",
+              "releaseGroup": "Archive.org",
+              "sizeBytes": 505046016,
+              "sizeFormatted": "481.65 MB",
+              "seeds": 185,
+              "peers": 16,
+              "directUrl": "https://archive.org/download/paytakht-s03/Paytakht_S3E01.mp4",
+              "provider": "ArchiveOrg",
+              "tracker": "Archive.org Direct HTTPS (16-Split)",
+              "resumable": true,
+              "imdbId": "tt3581932"
+            }
+          ]
+        },
+        {
+          "id": "iran-movie-tt1832382",
+          "imdbId": "tt1832382",
+          "title": "A Separation",
+          "nativeTitle": "جدایی نادر از سیمین",
+          "language": "Persian (فارسی)",
+          "region": "iranian",
+          "year": 2011,
+          "type": "movie",
+          "rating": 8.3,
+          "posterUrl": "https://images.metahub.space/poster/medium/tt1832382/img",
+          "synopsis": "A married couple are faced with a difficult decision — to improve the life of their child by moving to another country or to stay in Iran and look after a deteriorating parent who has Alzheimer’s disease.",
+          "genres": [
+            "Iranian",
+            "Drama",
+            "Oscar Winner"
+          ],
+          "releases": [
+            {
+              "id": "rel-separation-1080p-yts",
+              "title": "A.Separation.2011.PERSIAN.1080p.BluRay.x264-YIFY",
+              "quality": "1080p",
+              "source": "BluRay",
+              "releaseGroup": "YIFY",
+              "sizeBytes": 2104533975,
+              "sizeFormatted": "1.96 GB",
+              "seeds": 82,
+              "peers": 24,
+              "magnetUri": "magnet:?xt=urn:btih:36cfd95f51710792b4fc62e766d59103a78bc51c&dn=A.Separation.2011.PERSIAN.1080p.BluRay.x264-YIFY",
+              "provider": "YTS",
+              "tracker": "YTS Official",
+              "imdbId": "tt1832382",
+              "infoHash": "36cfd95f51710792b4fc62e766d59103a78bc51c"
+            }
+          ]
+        },
+        {
+          "id": "iran-movie-tt9817070",
+          "imdbId": "tt9817070",
+          "title": "Just 6.5 (Law of Tehran)",
+          "nativeTitle": "متری شیش و نیم",
+          "language": "Persian (فارسی)",
+          "region": "iranian",
+          "year": 2019,
+          "type": "movie",
+          "rating": 7.9,
+          "posterUrl": "https://images.metahub.space/poster/medium/tt9817070/img",
+          "synopsis": "Samad, a relentless narcotics detective in Tehran, leads an intense manhunt for Naser Khakzad, an elusive drug kingpin. Directed by Saeed Roustayi, starring Payman Maadi & Navid Mohammadzadeh.",
+          "genres": [
+            "Iranian",
+            "Crime",
+            "Drama",
+            "Thriller"
+          ],
+          "releases": [
+            {
+              "id": "rel-just65-1080p-yts",
+              "title": "Just.6.5.Metri.Shesh.o.Nim.2019.PERSIAN.1080p.BluRay.x264-YIFY",
+              "quality": "1080p",
+              "source": "BluRay",
+              "releaseGroup": "YIFY",
+              "sizeBytes": 2652142284,
+              "sizeFormatted": "2.47 GB",
+              "seeds": 45,
+              "peers": 14,
+              "magnetUri": "magnet:?xt=urn:btih:8161e0da3478f38b715b8b327f821711517ac0d4&dn=Just.6.5.Metri.Shesh.o.Nim.2019.PERSIAN.1080p.BluRay.x264-YIFY",
+              "provider": "YTS",
+              "tracker": "YTS Official",
+              "imdbId": "tt9817070",
+              "infoHash": "8161e0da3478f38b715b8b327f821711517ac0d4"
+            }
+          ]
+        },
+        {
+          "id": "iran-movie-tt5186714",
+          "imdbId": "tt5186714",
+          "title": "The Salesman",
+          "nativeTitle": "فروشنده",
+          "language": "Persian (فارسی)",
+          "region": "iranian",
+          "year": 2016,
+          "type": "movie",
+          "rating": 7.7,
+          "posterUrl": "https://images.metahub.space/poster/medium/tt5186714/img",
+          "synopsis": "While both participating in a production of \"Death of a Salesman,\" a teacher’s wife is assaulted in her new home, which leaves him determined to find the perpetrator over his wife’s traumatized objections.",
+          "genres": [
+            "Iranian",
+            "Drama",
+            "Thriller",
+            "Oscar Winner"
+          ],
+          "releases": [
+            {
+              "id": "rel-salesman-1080p-yts",
+              "title": "The.Salesman.Forushande.2016.PERSIAN.1080p.BluRay.x264-YIFY",
+              "quality": "1080p",
+              "source": "BluRay",
+              "releaseGroup": "YIFY",
+              "sizeBytes": 2018634629,
+              "sizeFormatted": "1.88 GB",
+              "seeds": 54,
+              "peers": 18,
+              "magnetUri": "magnet:?xt=urn:btih:9aa80867a3a065eb4ed492a496c7f2947bac86e9&dn=The.Salesman.Forushande.2016.PERSIAN.1080p.BluRay.x264-YIFY",
+              "provider": "YTS",
+              "tracker": "YTS Official",
+              "imdbId": "tt5186714",
+              "infoHash": "9aa80867a3a065eb4ed492a496c7f2947bac86e9"
+            }
+          ]
+        },
+        {
+          "id": "iran-movie-tt1360860",
+          "imdbId": "tt1360860",
+          "title": "About Elly",
+          "nativeTitle": "درباره الی",
+          "language": "Persian (فارسی)",
+          "region": "iranian",
+          "year": 2009,
+          "type": "movie",
+          "rating": 7.9,
+          "posterUrl": "https://images.metahub.space/poster/medium/tt1360860/img",
+          "synopsis": "A mysterious drama about a group of middle-class Iranian friends whose weekend trip to the Caspian Sea unravels when a young kindergarten teacher suddenly disappears.",
+          "genres": [
+            "Iranian",
+            "Drama",
+            "Mystery"
+          ],
+          "releases": [
+            {
+              "id": "rel-aboutelly-1080p-yts",
+              "title": "About.Elly.Darbareye.Elly.2009.PERSIAN.1080p.BluRay.x264-YIFY",
+              "quality": "1080p",
+              "source": "BluRay",
+              "releaseGroup": "YIFY",
+              "sizeBytes": 2115271393,
+              "sizeFormatted": "1.97 GB",
+              "seeds": 74,
+              "peers": 22,
+              "magnetUri": "magnet:?xt=urn:btih:fce8a9b25995a47f027891aa54e59e5ee1120c6c&dn=About.Elly.Darbareye.Elly.2009.PERSIAN.1080p.BluRay.x264-YIFY",
+              "provider": "YTS",
+              "tracker": "YTS Official",
+              "imdbId": "tt1360860",
+              "infoHash": "fce8a9b25995a47f027891aa54e59e5ee1120c6c"
+            }
+          ]
+        },
+        {
+          "id": "iran-movie-tt11777738",
+          "imdbId": "tt11777738",
+          "title": "A Hero (Ghahreman)",
+          "nativeTitle": "قهرمان",
+          "language": "Persian (فارسی)",
+          "region": "iranian",
+          "year": 2021,
+          "type": "movie",
+          "rating": 7.5,
+          "posterUrl": "https://images.metahub.space/poster/medium/tt11777738/img",
+          "synopsis": "Rahim is in prison in Shiraz because of a debt he was unable to repay. During a two-day leave, he tries to convince his creditor to withdraw his complaint against the payment of part of the sum.",
+          "genres": [
+            "Iranian",
+            "Drama"
+          ],
+          "releases": [
+            {
+              "id": "rel-ahero-2160p-amzn",
+              "title": "A.Hero.Ghahreman.2021.PERSIAN.2160p.AMZN.WEBRip.x265.10bit.HDR10Plus-ViLLAiN",
+              "quality": "2160p",
+              "source": "WEBRip",
+              "releaseGroup": "RARBG",
+              "sizeBytes": 14892801228,
+              "sizeFormatted": "13.87 GB",
+              "seeds": 38,
+              "peers": 11,
+              "magnetUri": "magnet:?xt=urn:btih:5127740fb8a7e6c2481220147dda7bd5fd4e5138&dn=A.Hero.Ghahreman.2021.PERSIAN.2160p.AMZN.WEBRip.x265.10bit.HDR10Plus-ViLLAiN",
+              "provider": "Torrentio",
+              "tracker": "RARBG / Torrentio",
+              "imdbId": "tt11777738",
+              "infoHash": "5127740fb8a7e6c2481220147dda7bd5fd4e5138"
+            }
+          ]
+        },
+        {
+          "id": "iran-movie-tt18550140",
+          "imdbId": "tt18550140",
+          "title": "Holy Spider",
+          "nativeTitle": "عنکبوت مقدس",
+          "language": "Persian (فارسی)",
+          "region": "iranian",
+          "year": 2022,
+          "type": "movie",
+          "rating": 7.3,
+          "posterUrl": "https://images.metahub.space/poster/medium/tt18550140/img",
+          "synopsis": "A female journalist from Tehran descends into the dark underbelly of the Iranian holy city of Mashhad as she investigates the serial killings of sex workers by the so-called \"Spider Killer.\"",
+          "genres": [
+            "Iranian",
+            "Crime",
+            "Drama",
+            "Thriller"
+          ],
+          "releases": [
+            {
+              "id": "rel-holyspider-1080p-yts",
+              "title": "Holy.Spider.2022.PERSIAN.1080p.BluRay.x264-YIFY",
+              "quality": "1080p",
+              "source": "BluRay",
+              "releaseGroup": "YIFY",
+              "sizeBytes": 2330019430,
+              "sizeFormatted": "2.17 GB",
+              "seeds": 48,
+              "peers": 15,
+              "magnetUri": "magnet:?xt=urn:btih:29d0d04b8f5ff7e471ab50d7eec0092b68b057b8&dn=Holy.Spider.2022.PERSIAN.1080p.BluRay.x264-YIFY",
+              "provider": "YTS",
+              "tracker": "YTS Official",
+              "imdbId": "tt18550140",
+              "infoHash": "29d0d04b8f5ff7e471ab50d7eec0092b68b057b8"
+            }
+          ]
+        },
+        {
+          "id": "iran-movie-tt0118849",
+          "imdbId": "tt0118849",
+          "title": "Children of Heaven",
+          "nativeTitle": "بچه‌های آسمان",
+          "language": "Persian (فارسی)",
+          "region": "iranian",
+          "year": 1997,
+          "type": "movie",
+          "rating": 8.2,
+          "posterUrl": "https://images.metahub.space/poster/medium/tt0118849/img",
+          "synopsis": "After a boy loses his sister’s pair of shoes, he goes on a series of adventures in order to find them. When he can’t, he tries a new way to \"win\" a new pair. Directed by Majid Majidi.",
+          "genres": [
+            "Iranian",
+            "Drama",
+            "Family"
+          ],
+          "releases": [
+            {
+              "id": "rel-childrenofheaven-1080p-yts",
+              "title": "Children.of.Heaven.Bacheha-Ye.Aseman.1997.PERSIAN.1080p.BluRay.x264-YIFY",
+              "quality": "1080p",
+              "source": "BluRay",
+              "releaseGroup": "YIFY",
+              "sizeBytes": 1492501299,
+              "sizeFormatted": "1.39 GB",
+              "seeds": 65,
+              "peers": 19,
+              "magnetUri": "magnet:?xt=urn:btih:f72b4d2df740697456da88b38164209a26180cda&dn=Children.of.Heaven.Bacheha-Ye.Aseman.1997.PERSIAN.1080p.BluRay.x264-YIFY",
+              "provider": "YTS",
+              "tracker": "YTS Official",
+              "imdbId": "tt0118849",
+              "infoHash": "f72b4d2df740697456da88b38164209a26180cda"
+            }
+          ]
+        },
+        {
+          "id": "iran-movie-tt11697844",
+          "imdbId": "tt11697844",
+          "title": "There Is No Evil",
+          "nativeTitle": "شیطان وجود ندارد",
+          "language": "Persian (فارسی)",
+          "region": "iranian",
+          "year": 2020,
+          "type": "movie",
+          "rating": 7.5,
+          "posterUrl": "https://images.metahub.space/poster/medium/tt11697844/img",
+          "synopsis": "The four stories that comprise \"There Is No Evil\" are variations on the crucial themes of moral strength and the death penalty in Iran. Golden Bear winner at the Berlin International Film Festival.",
+          "genres": [
+            "Iranian",
+            "Drama"
+          ],
+          "releases": [
+            {
+              "id": "rel-noevil-1080p-yts",
+              "title": "There.Is.No.Evil.Sheytan.Vojud.Nadarad.2020.PERSIAN.1080p.BluRay.x264-YIFY",
+              "quality": "1080p",
+              "source": "BluRay",
+              "releaseGroup": "YIFY",
+              "sizeBytes": 2985002598,
+              "sizeFormatted": "2.78 GB",
+              "seeds": 34,
+              "peers": 12,
+              "magnetUri": "magnet:?xt=urn:btih:74af14e6ded1850f83a9afd05b4d78dd0595ca54&dn=There.Is.No.Evil.Sheytan.Vojud.Nadarad.2020.PERSIAN.1080p.BluRay.x264-YIFY",
+              "provider": "YTS",
+              "tracker": "YTS Official",
+              "imdbId": "tt11697844",
+              "infoHash": "74af14e6ded1850f83a9afd05b4d78dd0595ca54"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "pack-world-anime",
+      "name": "World Cinema & Studio Ghibli Anime",
+      "region": "international",
+      "enabled": true,
+      "description": "International masterpieces from South Korea, Germany, Japan & beyond",
+      "items": [
+        {
+          "id": "world-series-tt10919420",
+          "imdbId": "tt10919420",
+          "title": "Squid Game",
+          "nativeTitle": "오징어 게임 (South Korea)",
+          "language": "Korean / Multi-Audio",
+          "region": "international",
+          "year": 2021,
+          "type": "series",
+          "rating": 8,
+          "totalSeasons": 2,
+          "posterUrl": "https://images.metahub.space/poster/medium/tt10919420/img",
+          "synopsis": "Hundreds of cash-strapped players accept a strange invitation to compete in children’s games. Inside, a tempting prize awaits with deadly high stakes.",
+          "genres": [
+            "Korean",
+            "Action",
+            "Drama",
+            "Mystery"
+          ],
+          "releases": [
+            {
+              "id": "rel-squidgame-1080p-nf",
+              "title": "Squid.Game.S01E01.KOREAN.1080p.NF.WEB-DL.DUAL.DDP5.1.Atmos.HDR.HEVC-AGLET",
+              "quality": "1080p",
+              "source": "WEB-DL",
+              "releaseGroup": "EVO",
+              "sizeBytes": 1850000000,
+              "sizeFormatted": "1.72 GB",
+              "seeds": 412,
+              "peers": 98,
+              "magnetUri": "magnet:?xt=urn:btih:e4417825697625e5f5925101c7e06b9cc9981969&dn=Squid.Game.S01E01.KOREAN.1080p.NF.WEB-DL.DUAL.DDP5.1.Atmos.HDR.HEVC-AGLET",
+              "provider": "Torrentio",
+              "tracker": "EZTV / RARBG",
+              "imdbId": "tt10919420",
+              "infoHash": "e4417825697625e5f5925101c7e06b9cc9981969"
+            }
+          ]
+        },
+        {
+          "id": "world-series-tt5753856",
+          "imdbId": "tt5753856",
+          "title": "Dark",
+          "nativeTitle": "Dark (Germany)",
+          "language": "German / Dual-Audio",
+          "region": "international",
+          "year": 2017,
+          "type": "series",
+          "rating": 8.7,
+          "totalSeasons": 3,
+          "posterUrl": "https://images.metahub.space/poster/medium/tt5753856/img",
+          "synopsis": "A family saga with a supernatural twist, set in a German town where the disappearance of two young children exposes the relationships among four families across three generations.",
+          "genres": [
+            "German",
+            "Crime",
+            "Drama",
+            "Sci-Fi"
+          ],
+          "releases": [
+            {
+              "id": "rel-dark-1080p-psa",
+              "title": "Dark.S01E01.Secrets.DUAL-AUDIO.GER-ENG.1080p.10bit.WEBRip.6CH.x265.HEVC-PSA",
+              "quality": "1080p",
+              "source": "WEBRip",
+              "releaseGroup": "PSA",
+              "sizeBytes": 790000000,
+              "sizeFormatted": "753 MB",
+              "seeds": 318,
+              "peers": 74,
+              "magnetUri": "magnet:?xt=urn:btih:219c284787cc22a1eeb129c3857eb26fb4ac0e1c&dn=Dark.S01E01.Secrets.DUAL-AUDIO.GER-ENG.1080p.10bit.WEBRip.6CH.x265.HEVC-PSA",
+              "provider": "Torrentio",
+              "tracker": "PSArips / 1337x",
+              "imdbId": "tt5753856",
+              "infoHash": "219c284787cc22a1eeb129c3857eb26fb4ac0e1c"
+            }
+          ]
+        },
+        {
+          "id": "world-movie-tt0245429",
+          "imdbId": "tt0245429",
+          "title": "Spirited Away",
+          "nativeTitle": "千と千尋の神隠し (Studio Ghibli)",
+          "language": "Japanese / Dual-Audio",
+          "region": "international",
+          "year": 2001,
+          "type": "movie",
+          "rating": 8.6,
+          "posterUrl": "https://images.metahub.space/poster/medium/tt0245429/img",
+          "synopsis": "During her family’s move to the suburbs, a sullen 10-year-old girl wanders into a world ruled by gods, witches, and spirits, and where humans are changed into beasts.",
+          "genres": [
+            "Japanese",
+            "Anime",
+            "Adventure",
+            "Fantasy"
+          ],
+          "releases": [
+            {
+              "id": "rel-spiritedaway-1080p-qxr",
+              "title": "Spirited.Away.2001.1080p.BluRay.x265.HEVC.10bit.EAC3.7.1.DUAL-QxR",
+              "quality": "1080p",
+              "source": "BluRay",
+              "releaseGroup": "RARBG",
+              "sizeBytes": 3850000000,
+              "sizeFormatted": "3.58 GB",
+              "seeds": 285,
+              "peers": 64,
+              "magnetUri": "magnet:?xt=urn:btih:332ba3c7a47e6d443737be3867de5f6a1f2d1d47&dn=Spirited.Away.2001.1080p.BluRay.x265.HEVC.10bit.EAC3.7.1.DUAL-QxR",
+              "provider": "Torrentio",
+              "tracker": "1337x / QxR",
+              "imdbId": "tt0245429",
+              "infoHash": "332ba3c7a47e6d443737be3867de5f6a1f2d1d47"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "pack-opensource-foss",
+      "name": "Open Source, Creative Commons & Linux ISOs",
+      "region": "opensource",
+      "enabled": true,
+      "description": "Blender Open Movies, Linux documentaries, Public Domain classics & official distro ISOs",
+      "items": [
+        {
+          "id": "oss-blender-bbb",
+          "imdbId": "tt1254207",
+          "title": "Big Buck Bunny (Blender Open Movie)",
+          "nativeTitle": "CC BY 3.0 • 60fps 4K / 1080p",
+          "language": "Open Source / Universal",
+          "region": "opensource",
+          "year": 2008,
+          "type": "movie",
+          "rating": 7.4,
+          "runtime": "10m",
+          "director": "Sacha Goedegebure (Blender Institute)",
+          "license": "Creative Commons Attribution 3.0 (CC BY 3.0)",
+          "posterUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c5/Big_buck_bunny_poster_big.jpg/440px-Big_buck_bunny_poster_big.jpg",
+          "backdropUrl": "https://peach.blender.org/wp-content/uploads/bbb-splash.png",
+          "trailerYoutubeId": "aqz-KE-bpKQ",
+          "previewVideoUrl": "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4",
+          "synopsis": "The iconic Blender Foundation open-source animated short film crafted entirely with free & open-source software (Blender, GIMP, Inkscape). Ideal for testing 16-split IDM speeds and 60fps playback.",
+          "genres": [
+            "Open Source",
+            "Blender Studio",
+            "Animation",
+            "Creative Commons"
+          ],
+          "featured": true,
+          "releases": [
+            {
+              "id": "rel-bbb-1080p-direct",
+              "title": "Big.Buck.Bunny.2008.1080p.60fps.CC-BY.Direct-BlenderStudio.mp4",
+              "quality": "1080p",
+              "source": "Direct HTTP",
+              "releaseGroup": "Blender",
+              "sizeBytes": 158008374,
+              "sizeFormatted": "150.69 MB",
+              "seeds": 980,
+              "peers": 64,
+              "directUrl": "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4",
+              "provider": "BlenderOpen",
+              "tracker": "Official Open CDN (16-Split HTTPS)",
+              "resumable": true,
+              "imdbId": "tt1254207"
+            },
+            {
+              "id": "rel-bbb-2160p-archive",
+              "title": "Big.Buck.Bunny.2008.2160p.4K.60fps.Sunflower.Master-Blender.mp4",
+              "quality": "2160p",
+              "source": "Direct HTTP",
+              "releaseGroup": "Blender",
+              "sizeBytes": 645922816,
+              "sizeFormatted": "616.00 MB",
+              "seeds": 620,
+              "peers": 42,
+              "directUrl": "https://download.blender.org/peach/bigbuckbunny_movies/BigBuckBunny_640x360.m4v",
+              "provider": "BlenderOpen",
+              "tracker": "Blender.org Open Mirror (HTTPS)",
+              "resumable": true,
+              "imdbId": "tt1254207"
+            }
+          ]
+        },
+        {
+          "id": "oss-blender-sintel",
+          "imdbId": "tt1727587",
+          "title": "Sintel (Blender Open Movie)",
+          "nativeTitle": "CC BY 3.0 • Fantasy Action Short",
+          "language": "English / Multi-Sub",
+          "region": "opensource",
+          "year": 2010,
+          "type": "movie",
+          "rating": 7.5,
+          "runtime": "15m",
+          "director": "Colin Levy (Blender Foundation)",
+          "license": "Creative Commons Attribution 3.0 (CC BY 3.0)",
+          "posterUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/8/8f/Sintel_poster.jpg/440px-Sintel_poster.jpg",
+          "backdropUrl": "https://durian.blender.org/wp-content/uploads/2010/09/sintel_trailer_1080.jpg",
+          "trailerYoutubeId": "eRsGyueVLvQ",
+          "previewVideoUrl": "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/Sintel.mp4",
+          "synopsis": "A lonely young woman, Sintel, searches across a dangerous fantasy world for a baby dragon she calls Scales. Created by Blender Foundation with 100% open-source production files.",
+          "genres": [
+            "Open Source",
+            "Blender Studio",
+            "Fantasy",
+            "Adventure"
+          ],
+          "releases": [
+            {
+              "id": "rel-sintel-1080p-direct",
+              "title": "Sintel.2010.1080p.OpenMovie.CC-BY.Direct-Blender.mp4",
+              "quality": "1080p",
+              "source": "Direct HTTP",
+              "releaseGroup": "Blender",
+              "sizeBytes": 192413696,
+              "sizeFormatted": "183.50 MB",
+              "seeds": 840,
+              "peers": 48,
+              "directUrl": "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/Sintel.mp4",
+              "provider": "BlenderOpen",
+              "tracker": "Official Open CDN (16-Split HTTPS)",
+              "resumable": true,
+              "imdbId": "tt1727587"
+            },
+            {
+              "id": "rel-sintel-2048-blender",
+              "title": "Sintel.2010.2K.Surround.Master.OpenMovie-Blender.mp4",
+              "quality": "2160p",
+              "source": "Direct HTTP",
+              "releaseGroup": "Blender",
+              "sizeBytes": 1291845632,
+              "sizeFormatted": "1.20 GB",
+              "seeds": 510,
+              "peers": 28,
+              "directUrl": "https://download.blender.org/durian/movies/Sintel.2010.1080p.mkv",
+              "provider": "BlenderOpen",
+              "tracker": "Blender.org Direct Mirror (16-Split)",
+              "resumable": true,
+              "imdbId": "tt1727587"
+            }
+          ]
+        },
+        {
+          "id": "oss-blender-tears-of-steel",
+          "imdbId": "tt2285752",
+          "title": "Tears of Steel (Blender Live-Action Sci-Fi)",
+          "nativeTitle": "CC BY 3.0 • 4K VFX Open Film",
+          "language": "English",
+          "region": "opensource",
+          "year": 2012,
+          "type": "movie",
+          "rating": 6.1,
+          "runtime": "12m",
+          "director": "Ian Hubert (Blender Foundation)",
+          "license": "Creative Commons Attribution 3.0 (CC BY 3.0)",
+          "posterUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/7/70/Tos-poster.png/440px-Tos-poster.png",
+          "backdropUrl": "https://mango.blender.org/wp-content/uploads/2012/09/01_thom_celia_bridge.jpg",
+          "trailerYoutubeId": "R6MlUcmOul8",
+          "previewVideoUrl": "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/TearsOfSteel.mp4",
+          "synopsis": "In an apocalyptic Amsterdam, a group of warriors and scientists gather at the Oude Kerk to stage a crucial event from the past in a desperate attempt to rescue the world from destructive robots.",
+          "genres": [
+            "Open Source",
+            "Blender Studio",
+            "Sci-Fi",
+            "VFX"
+          ],
+          "releases": [
+            {
+              "id": "rel-tos-1080p-direct",
+              "title": "Tears.of.Steel.2012.1080p.CC-BY.Direct-Blender.mp4",
+              "quality": "1080p",
+              "source": "Direct HTTP",
+              "releaseGroup": "Blender",
+              "sizeBytes": 185912524,
+              "sizeFormatted": "177.30 MB",
+              "seeds": 720,
+              "peers": 35,
+              "directUrl": "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/TearsOfSteel.mp4",
+              "provider": "BlenderOpen",
+              "tracker": "Official Open CDN (16-Split HTTPS)",
+              "resumable": true,
+              "imdbId": "tt2285752"
+            },
+            {
+              "id": "rel-tos-4k-blender",
+              "title": "Tears.of.Steel.2012.2160p.4K.OpenMovie-Blender.mov",
+              "quality": "2160p",
+              "source": "Direct HTTP",
+              "releaseGroup": "Blender",
+              "sizeBytes": 774637568,
+              "sizeFormatted": "738.75 MB",
+              "seeds": 410,
+              "peers": 22,
+              "directUrl": "https://download.blender.org/demo/movies/ToS/tears_of_steel_1080p.mov",
+              "provider": "BlenderOpen",
+              "tracker": "Blender.org Official Mirror",
+              "resumable": true,
+              "imdbId": "tt2285752"
+            }
+          ]
+        },
+        {
+          "id": "oss-blender-elephants-dream",
+          "imdbId": "tt0807840",
+          "title": "Elephants Dream (World’s First Open Movie)",
+          "nativeTitle": "CC BY 2.5 • Project Orange",
+          "language": "English / 30+ Subtitles",
+          "region": "opensource",
+          "year": 2006,
+          "type": "movie",
+          "rating": 6.4,
+          "runtime": "11m",
+          "director": "Bassam Kurdali",
+          "license": "Creative Commons Attribution 2.5",
+          "posterUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/e/e8/Elephants_Dream_s5_both.jpg/440px-Elephants_Dream_s5_both.jpg",
+          "trailerYoutubeId": "TLkA0RELQ1g",
+          "previewVideoUrl": "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4",
+          "synopsis": "The world’s first open-source 3D animated film: two strange characters explore a capricious and seemingly infinite machine. Every 3D model, texture, and script is freely licensed.",
+          "genres": [
+            "Open Source",
+            "Blender Studio",
+            "Sci-Fi",
+            "Animation"
+          ],
+          "releases": [
+            {
+              "id": "rel-ed-1080p-direct",
+              "title": "Elephants.Dream.2006.1080p.OpenMovie.CC-BY-Blender.mp4",
+              "quality": "1080p",
+              "source": "Direct HTTP",
+              "releaseGroup": "Blender",
+              "sizeBytes": 169869312,
+              "sizeFormatted": "162.00 MB",
+              "seeds": 540,
+              "peers": 26,
+              "directUrl": "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4",
+              "provider": "BlenderOpen",
+              "tracker": "Official Open CDN (16-Split HTTPS)",
+              "resumable": true,
+              "imdbId": "tt0807840"
+            }
+          ]
+        },
+        {
+          "id": "oss-doc-revolution-os",
+          "imdbId": "tt0308808",
+          "title": "Revolution OS (History of Linux & GNU)",
+          "nativeTitle": "FOSS Documentary • Linus Torvalds & RMS",
+          "language": "English",
+          "region": "opensource",
+          "year": 2001,
+          "type": "movie",
+          "rating": 7.2,
+          "runtime": "1h 25m",
+          "director": "J.T.S. Moore",
+          "license": "Internet Archive Educational / FOSS",
+          "posterUrl": "https://images.metahub.space/poster/medium/tt0308808/img",
+          "trailerYoutubeId": "jw8K460vx1c",
+          "previewVideoUrl": "https://archive.org/download/RevolutionOS/RevolutionOS.mp4",
+          "synopsis": "The definitive documentary tracing the 20-year history of GNU, Linux, Open Source, and the Free Software movement featuring interviews with Linus Torvalds, Richard Stallman, Eric S. Raymond, and Bruce Perens.",
+          "genres": [
+            "Open Source",
+            "Documentary",
+            "Linux",
+            "History"
+          ],
+          "releases": [
+            {
+              "id": "rel-revos-720p-archive",
+              "title": "Revolution.OS.2001.Linux.FOSS.Documentary-ArchiveOrg.mp4",
+              "quality": "720p",
+              "source": "Direct HTTP",
+              "releaseGroup": "Archive.org",
+              "sizeBytes": 512000000,
+              "sizeFormatted": "488.28 MB",
+              "seeds": 490,
+              "peers": 32,
+              "directUrl": "https://archive.org/download/RevolutionOS/RevolutionOS.mp4",
+              "provider": "ArchiveOrg",
+              "tracker": "Archive.org Direct HTTPS (16-Split)",
+              "resumable": true,
+              "imdbId": "tt0308808"
+            }
+          ]
+        },
+        {
+          "id": "oss-doc-the-code-linux",
+          "imdbId": "tt0315417",
+          "title": "The Code: Story of Linux",
+          "nativeTitle": "Open Source Documentary",
+          "language": "English",
+          "region": "opensource",
+          "year": 2001,
+          "type": "movie",
+          "rating": 7.4,
+          "runtime": "58m",
+          "director": "Hannu Puttonen",
+          "license": "Archive.org Open Educational",
+          "posterUrl": "https://images.metahub.space/poster/medium/tt0315417/img",
+          "trailerYoutubeId": "XMm0HsmOTFI",
+          "previewVideoUrl": "https://archive.org/download/TheCodeStoryOfLinux/TheCodeStoryOfLinux.mp4",
+          "synopsis": "A captivating documentary following the Finnish roots of the Linux kernel and the global community of open-source developers who transformed computing forever.",
+          "genres": [
+            "Open Source",
+            "Documentary",
+            "Linux",
+            "Technology"
+          ],
+          "releases": [
+            {
+              "id": "rel-thecode-archive",
+              "title": "The.Code.Story.of.Linux.2001.Documentary-ArchiveOrg.mp4",
+              "quality": "720p",
+              "source": "Direct HTTP",
+              "releaseGroup": "Archive.org",
+              "sizeBytes": 425000000,
+              "sizeFormatted": "405.31 MB",
+              "seeds": 380,
+              "peers": 24,
+              "directUrl": "https://archive.org/download/TheCodeStoryOfLinux/TheCodeStoryOfLinux.mp4",
+              "provider": "ArchiveOrg",
+              "tracker": "Archive.org Direct HTTPS (16-Split)",
+              "resumable": true,
+              "imdbId": "tt0315417"
+            }
+          ]
+        },
+        {
+          "id": "oss-pd-night-living-dead",
+          "imdbId": "tt0063350",
+          "title": "Night of the Living Dead (Public Domain Classic)",
+          "nativeTitle": "Public Domain • 1968 Restored Master",
+          "language": "English",
+          "region": "opensource",
+          "year": 1968,
+          "type": "movie",
+          "rating": 7.8,
+          "runtime": "1h 36m",
+          "director": "George A. Romero",
+          "license": "Public Domain (CC0)",
+          "posterUrl": "https://images.metahub.space/poster/medium/tt0063350/img",
+          "trailerYoutubeId": "H91BxkBXttE",
+          "previewVideoUrl": "https://archive.org/download/night_of_the_living_dead/night_of_the_living_dead_512kb.mp4",
+          "synopsis": "George A. Romero’s landmark 1968 horror classic, freely available in the Public Domain. A ragtag group of Pennsylvanians barricade themselves in an old farmhouse to remain safe from a horde of flesh-eating ghouls.",
+          "genres": [
+            "Public Domain",
+            "Open Source",
+            "Horror",
+            "Classic"
+          ],
+          "releases": [
+            {
+              "id": "rel-notld-720p-archive",
+              "title": "Night.of.the.Living.Dead.1968.PublicDomain.Restored-ArchiveOrg.mp4",
+              "quality": "720p",
+              "source": "Direct HTTP",
+              "releaseGroup": "Archive.org",
+              "sizeBytes": 721420288,
+              "sizeFormatted": "688.00 MB",
+              "seeds": 690,
+              "peers": 45,
+              "directUrl": "https://archive.org/download/night_of_the_living_dead/night_of_the_living_dead_512kb.mp4",
+              "provider": "ArchiveOrg",
+              "tracker": "Archive.org Direct HTTPS (16-Split)",
+              "resumable": true,
+              "imdbId": "tt0063350"
+            }
+          ]
+        },
+        {
+          "id": "oss-pd-charade",
+          "imdbId": "tt0056923",
+          "title": "Charade (Audrey Hepburn & Cary Grant)",
+          "nativeTitle": "Public Domain • 1963 Masterpiece",
+          "language": "English",
+          "region": "opensource",
+          "year": 1963,
+          "type": "movie",
+          "rating": 7.9,
+          "runtime": "1h 53m",
+          "director": "Stanley Donen",
+          "license": "Public Domain (CC0)",
+          "posterUrl": "https://images.metahub.space/poster/medium/tt0056923/img",
+          "trailerYoutubeId": "88W7B8x1B2Q",
+          "previewVideoUrl": "https://archive.org/download/Charade1963/Charade1963_512kb.mp4",
+          "synopsis": "Romance and suspense in Paris, as a woman is pursued by several men who want a fortune her murdered husband had stolen. Widely celebrated as \"the best Hitchcock movie Hitchcock never made.\"",
+          "genres": [
+            "Public Domain",
+            "Open Source",
+            "Mystery",
+            "Romance",
+            "Thriller"
+          ],
+          "releases": [
+            {
+              "id": "rel-charade-720p-archive",
+              "title": "Charade.1963.PublicDomain.HD-ArchiveOrg.mp4",
+              "quality": "720p",
+              "source": "Direct HTTP",
+              "releaseGroup": "Archive.org",
+              "sizeBytes": 765460480,
+              "sizeFormatted": "730.00 MB",
+              "seeds": 520,
+              "peers": 34,
+              "directUrl": "https://archive.org/download/Charade1963/Charade1963_512kb.mp4",
+              "provider": "ArchiveOrg",
+              "tracker": "Archive.org Direct HTTPS (16-Split)",
+              "resumable": true,
+              "imdbId": "tt0056923"
+            }
+          ]
+        },
+        {
+          "id": "oss-sita-sings-blues",
+          "imdbId": "tt1172203",
+          "title": "Sita Sings the Blues (CC0 Animated Feature)",
+          "nativeTitle": "CC0 Public Domain • Nina Paley",
+          "language": "English",
+          "region": "opensource",
+          "year": 2008,
+          "type": "movie",
+          "rating": 7.6,
+          "runtime": "1h 22m",
+          "director": "Nina Paley",
+          "license": "CC0 1.0 Universal Public Domain",
+          "posterUrl": "https://images.metahub.space/poster/medium/tt1172203/img",
+          "trailerYoutubeId": "1QkYOqI3jSM",
+          "previewVideoUrl": "https://archive.org/download/Sita_Sings_the_Blues/Sita_Sings_the_Blues_512kb.mp4",
+          "synopsis": "An acclaimed, award-winning Free Culture animated musical feature intertwining the ancient Indian epic Ramayana with 1920s jazz vocals by Annette Hanshaw.",
+          "genres": [
+            "Open Source",
+            "Creative Commons",
+            "Animation",
+            "Musical"
+          ],
+          "releases": [
+            {
+              "id": "rel-sita-1080p-archive",
+              "title": "Sita.Sings.the.Blues.2008.1080p.CC0.FreeCulture-ArchiveOrg.mp4",
+              "quality": "1080p",
+              "source": "Direct HTTP",
+              "releaseGroup": "Archive.org",
+              "sizeBytes": 859832320,
+              "sizeFormatted": "820.00 MB",
+              "seeds": 410,
+              "peers": 28,
+              "directUrl": "https://archive.org/download/Sita_Sings_the_Blues/Sita_Sings_the_Blues_512kb.mp4",
+              "provider": "ArchiveOrg",
+              "tracker": "Archive.org Direct HTTPS (16-Split)",
+              "resumable": true,
+              "imdbId": "tt1172203"
+            }
+          ]
+        },
+        {
+          "id": "oss-linux-isos-hub",
+          "imdbId": "oss-linux-isos",
+          "title": "Official Linux Distro ISOs (Ubuntu, Fedora, Debian, Arch)",
+          "nativeTitle": "FOSS Operating Systems • Official Mirrors",
+          "language": "Open Source / GPL",
+          "region": "opensource",
+          "year": 2025,
+          "type": "direct",
+          "rating": 9.8,
+          "license": "GNU GPL / Apache / MIT Open Source",
+          "posterUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/3/35/Tux.svg/400px-Tux.svg.png",
+          "synopsis": "High-speed 16-connection direct HTTPS & BitTorrent mirrors for flagship open-source Linux distributions. Zero throttling, verified checksums from official upstream CDNs.",
+          "genres": [
+            "Open Source",
+            "Linux",
+            "FOSS ISO",
+            "Direct HTTP"
+          ],
+          "releases": [
+            {
+              "id": "rel-ubuntu-2404-iso",
+              "title": "ubuntu-24.04.2-desktop-amd64.iso (Official LTS)",
+              "quality": "1080p",
+              "source": "Direct HTTP",
+              "releaseGroup": "Canonical",
+              "sizeBytes": 6333399040,
+              "sizeFormatted": "5.90 GB",
+              "seeds": 2400,
+              "peers": 310,
+              "directUrl": "https://releases.ubuntu.com/24.04/ubuntu-24.04.2-desktop-amd64.iso",
+              "provider": "OpenSource",
+              "tracker": "releases.ubuntu.com (16-Split HTTPS)",
+              "resumable": true
+            },
+            {
+              "id": "rel-debian-12-netinst",
+              "title": "debian-12.9.0-amd64-netinst.iso (Official Stable)",
+              "quality": "1080p",
+              "source": "Direct HTTP",
+              "releaseGroup": "Debian",
+              "sizeBytes": 662700032,
+              "sizeFormatted": "632.00 MB",
+              "seeds": 1850,
+              "peers": 190,
+              "directUrl": "https://cdimage.debian.org/debian-cd/current/amd64/iso-cd/debian-12.9.0-amd64-netinst.iso",
+              "provider": "OpenSource",
+              "tracker": "cdimage.debian.org (16-Split HTTPS)",
+              "resumable": true
+            },
+            {
+              "id": "rel-archlinux-latest",
+              "title": "archlinux-x86_64.iso (Rolling Release Latest)",
+              "quality": "1080p",
+              "source": "Direct HTTP",
+              "releaseGroup": "ArchLinux",
+              "sizeBytes": 1200000000,
+              "sizeFormatted": "1.12 GB",
+              "seeds": 1620,
+              "peers": 145,
+              "directUrl": "https://geo.mirror.pkgbuild.com/iso/latest/archlinux-x86_64.iso",
+              "provider": "OpenSource",
+              "tracker": "geo.mirror.pkgbuild.com (16-Split HTTPS)",
+              "resumable": true
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "trailerIds": {
+    "tt15239678": "Way9Dexny3w",
+    "tt15398776": "uYPbbksJxIg",
+    "tt0816692": "zSWdZVtXT7E",
+    "tt0903747": "HhesaQXLuRY",
+    "tt11198330": "DotnJ7tTA34",
+    "tt11280740": "xEQP4VVuyrY",
+    "tt1832382": "58Onuy5USTc",
+    "tt9817070": "R5p20xH86v4",
+    "tt5186714": "2k3A2t9sK_0",
+    "tt1360860": "p4M4t2g6T0U",
+    "tt11777738": "3H2B3g3E9yA",
+    "tt18550140": "wT9r4sH8x4Y",
+    "tt0118849": "dq2-7dI6z4E",
+    "tt10919420": "oqxAJKy0ii4",
+    "tt5753856": "rrwycJ08PSA",
+    "tt0245429": "ByXuk9QqQkk"
+  },
+  "bilingualAliases": [
+    {
+      "keywords": [
+        "پایتخت",
+        "paytakht",
+        "capital iranian",
+        "نقی معمولی"
+      ],
+      "englishQuery": "Paytakht",
+      "imdbId": "tt3581932"
+    },
+    {
+      "keywords": [
+        "شهرزاد",
+        "shahrzad"
+      ],
+      "englishQuery": "Shahrzad",
+      "imdbId": "tt5136722"
+    },
+    {
+      "keywords": [
+        "زخم کاری",
+        "zakhm kari",
+        "zakhme kari",
+        "mortal wound"
+      ],
+      "englishQuery": "Mortal Wound",
+      "imdbId": "tt14792896"
+    },
+    {
+      "keywords": [
+        "پوست شیر",
+        "poost e shir",
+        "pooste shir",
+        "lion skin"
+      ],
+      "englishQuery": "The Lion Skin",
+      "imdbId": "tt22443202"
+    },
+    {
+      "keywords": [
+        "جدایی نادر از سیمین",
+        "jodaeiye nader",
+        "a separation",
+        "اصغر فرهادی"
+      ],
+      "englishQuery": "A Separation",
+      "imdbId": "tt1832382"
+    },
+    {
+      "keywords": [
+        "متری شیش و نیم",
+        "metri shesh",
+        "just 6.5",
+        "law of tehran",
+        "سعید روستایی",
+        "نوید محمدزاده"
+      ],
+      "englishQuery": "Just 6.5",
+      "imdbId": "tt9817070"
+    },
+    {
+      "keywords": [
+        "فروشنده",
+        "forushande",
+        "the salesman"
+      ],
+      "englishQuery": "The Salesman",
+      "imdbId": "tt5186714"
+    },
+    {
+      "keywords": [
+        "قهرمان",
+        "ghahreman",
+        "a hero"
+      ],
+      "englishQuery": "A Hero",
+      "imdbId": "tt11777738"
+    },
+    {
+      "keywords": [
+        "درباره الی",
+        "darbareye elly",
+        "about elly"
+      ],
+      "englishQuery": "About Elly",
+      "imdbId": "tt1360860"
+    },
+    {
+      "keywords": [
+        "عنکبوت مقدس",
+        "holy spider",
+        "ankaboot"
+      ],
+      "englishQuery": "Holy Spider",
+      "imdbId": "tt18550140"
+    },
+    {
+      "keywords": [
+        "بچه های آسمان",
+        "بچه‌های آسمان",
+        "children of heaven",
+        "bacheha"
+      ],
+      "englishQuery": "Children of Heaven",
+      "imdbId": "tt0118849"
+    },
+    {
+      "keywords": [
+        "طعم گیلاس",
+        "taste of cherry",
+        "kiarostami",
+        "کیارستمی"
+      ],
+      "englishQuery": "Taste of Cherry",
+      "imdbId": "tt0120265"
+    },
+    {
+      "keywords": [
+        "شیطان وجود ندارد",
+        "there is no evil"
+      ],
+      "englishQuery": "There Is No Evil",
+      "imdbId": "tt11697844"
+    },
+    {
+      "keywords": [
+        "تاکسی",
+        "taxi tehran",
+        "پناهی"
+      ],
+      "englishQuery": "Taxi",
+      "imdbId": "tt4359416"
+    },
+    {
+      "keywords": [
+        "ابد و یک روز",
+        "abad va yek rooz",
+        "life and a day"
+      ],
+      "englishQuery": "Life and a Day",
+      "imdbId": "tt5460658"
+    }
+  ]
+}

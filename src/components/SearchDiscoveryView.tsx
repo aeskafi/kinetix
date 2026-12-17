@@ -26,17 +26,25 @@ import {
   Code2,
   Scale,
   Clock,
+  Database,
+  Upload,
+  Globe,
 } from 'lucide-react';
+import { useI18n } from '../i18n';
+import { DEFAULT_GITHUB_REPO_URL } from './RepositoryManagerModal';
 import type {
   AppSettings,
   DiscoverCategory,
   MediaRelease,
   MediaSearchItem,
   ReleaseQuality,
+  RepositorySummary,
 } from '../types/ipc';
 
 interface SearchDiscoveryViewProps {
   settings: AppSettings;
+  repoSummary: RepositorySummary | null;
+  repoVersion: number;
   searchInputRef?: React.RefObject<HTMLInputElement>;
   onStartDownload: (
     item: MediaSearchItem,
@@ -45,6 +53,8 @@ interface SearchDiscoveryViewProps {
     useDebrid?: boolean
   ) => Promise<void>;
   onOpenQueue?: () => void;
+  onOpenRepoModal: () => void;
+  onRepositoryChanged: () => void;
   onPreviewSubtitles: (imdbId: string, releaseTitle: string) => void;
   onPreviewMedia: (item: MediaSearchItem) => void;
 }
@@ -79,14 +89,20 @@ function containsRtlScript(text?: string): boolean {
 
 export const SearchDiscoveryView: React.FC<SearchDiscoveryViewProps> = ({
   settings,
+  repoSummary,
+  repoVersion,
   searchInputRef,
   onStartDownload,
   onOpenQueue,
+  onOpenRepoModal,
+  onRepositoryChanged,
   onPreviewSubtitles,
   onPreviewMedia,
 }) => {
+  const { t } = useI18n();
   const localInputRef = useRef<HTMLInputElement>(null);
   const inputRef = searchInputRef || localInputRef;
+  const [importingDefault, setImportingDefault] = useState(false);
 
   const [query, setQuery] = useState('');
   const [activeQuery, setActiveQuery] = useState('');
@@ -183,8 +199,28 @@ export const SearchDiscoveryView: React.FC<SearchDiscoveryViewProps> = ({
   };
 
   useEffect(() => {
-    void loadDiscoverCategory('trending', false);
-  }, []);
+    void loadDiscoverCategory(categoryTab, repoVersion > 0);
+  }, [repoVersion]);
+
+  const handleQuickImportFile = async () => {
+    setImportingDefault(true);
+    try {
+      const res = await window.kinetix.importRepositoryFromFile('merge');
+      if (res) onRepositoryChanged();
+    } finally {
+      setImportingDefault(false);
+    }
+  };
+
+  const handleQuickImportGithubDefault = async () => {
+    setImportingDefault(true);
+    try {
+      await window.kinetix.importRepositoryFromUrl(DEFAULT_GITHUB_REPO_URL, 'merge');
+      onRepositoryChanged();
+    } finally {
+      setImportingDefault(false);
+    }
+  };
 
   const handleCategoryChange = (cat: DiscoverCategory) => {
     setCategoryTab(cat);
@@ -676,16 +712,67 @@ export const SearchDiscoveryView: React.FC<SearchDiscoveryViewProps> = ({
             </div>
           </div>
         ) : visibleItems.length === 0 ? (
-          <div className="h-64 flex flex-col items-center justify-center text-center p-6 bg-[#101520]/60 border border-[#1f293d] rounded-2xl">
-            <Globe2 className="w-8 h-8 text-slate-600 mb-2" />
-            <div className="font-display text-sm font-semibold text-slate-300">
-              No releases match the active filter
+          repoSummary?.isEmpty && !activeQuery ? (
+            <div className="max-w-2xl mx-auto my-6 p-7 bg-[#101520] border border-[#24314a] rounded-2xl text-center space-y-4 shadow-xl">
+              <div className="w-14 h-14 mx-auto rounded-2xl bg-blue-600/15 border border-blue-500/40 flex items-center justify-center">
+                <Database className="w-7 h-7 text-cyan-400" />
+              </div>
+              <div className="space-y-1.5">
+                <h3 className="font-display text-lg font-extrabold text-white">
+                  {t('discover.emptyRepoTitle')}
+                </h3>
+                <p className="text-xs sm:text-sm text-slate-400 leading-relaxed max-w-xl mx-auto">
+                  {t('discover.emptyRepoDesc')}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+                <button
+                  type="button"
+                  disabled={importingDefault}
+                  onClick={() => void handleQuickImportFile()}
+                  className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold inline-flex items-center gap-2 shadow-sm transition"
+                >
+                  {importingDefault ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Upload className="w-4 h-4" />
+                  )}
+                  <span>{t('discover.importRepoFile')}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={importingDefault}
+                  onClick={() => void handleQuickImportGithubDefault()}
+                  className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold inline-flex items-center gap-2 shadow-sm transition"
+                >
+                  <Globe className="w-4 h-4" />
+                  <span>{t('discover.importDefaultOnline')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onOpenRepoModal}
+                  className="px-4 py-2.5 rounded-xl bg-[#161e2e] hover:bg-[#1f293d] text-slate-200 border border-[#25324a] text-xs font-semibold inline-flex items-center gap-2 transition"
+                >
+                  <Database className="w-4 h-4 text-cyan-400" />
+                  <span>{t('discover.openRepoManager')}</span>
+                </button>
+              </div>
+              <p className="text-[11px] text-slate-500 pt-1">
+                {t('discover.directLinkTip')}
+              </p>
             </div>
-            <p className="text-xs text-slate-500 mt-1">
-              Try switching to “Trending & Famous” or “Any Res”, or search in English or
-              Persian (<span className="font-persian">فارسی</span>).
-            </p>
-          </div>
+          ) : (
+            <div className="h-64 flex flex-col items-center justify-center text-center p-6 bg-[#101520]/60 border border-[#1f293d] rounded-2xl">
+              <Globe2 className="w-8 h-8 text-slate-600 mb-2" />
+              <div className="font-display text-sm font-semibold text-slate-300">
+                No releases match the active filter
+              </div>
+              <p className="text-xs text-slate-500 mt-1">
+                Try switching to “Trending & Famous” or “Any Res”, or import more sources in
+                Repository Manager.
+              </p>
+            </div>
+          )
         ) : (
           visibleItems.map((item) => {
             const isExpanded = Boolean(expandedIds[item.id]);

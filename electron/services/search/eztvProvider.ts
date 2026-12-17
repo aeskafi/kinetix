@@ -1,5 +1,5 @@
 import type { MediaRelease, ReleaseQuality } from '../../../src/types/ipc';
-import { FAST_PUBLIC_TRACKERS } from '../aria2/aria2Sidecar';
+import { repositoryService } from '../repository/repositoryService';
 import { formatBytes } from './directUrlProbe';
 
 function detectQuality(text: string): ReleaseQuality {
@@ -10,26 +10,20 @@ function detectQuality(text: string): ReleaseQuality {
   return '720p';
 }
 
-function appendFastTrackers(magnetUrl: string): string {
-  if (!magnetUrl) return magnetUrl;
-  const extra = FAST_PUBLIC_TRACKERS.slice(0, 12)
-    .map((t) => `&tr=${encodeURIComponent(t)}`)
-    .join('');
-  return `${magnetUrl}${extra}`;
-}
-
 export class EztvProvider {
-  private readonly baseUrl = 'https://eztvx.to/api/get-torrents';
-
   public async fetchByImdb(
     imdbId: string,
     season?: number,
     episode?: number
   ): Promise<MediaRelease[]> {
+    const baseUrl = repositoryService.getProviderUrls('eztv')[0];
+    if (!baseUrl) return [];
+
     const numericId = imdbId.replace(/^tt/i, '');
     if (!/^\d+$/.test(numericId)) return [];
 
-    const url = `${this.baseUrl}?imdb_id=${numericId}&limit=40`;
+    const sep = baseUrl.includes('?') ? '&' : '?';
+    const url = `${baseUrl}${sep}imdb_id=${numericId}&limit=40`;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 5500);
 
@@ -70,10 +64,10 @@ export class EztvProvider {
             sizeFormatted: formatBytes(sizeBytes),
             seeds: Number(t.seeds) || 0,
             peers: Number(t.peers) || 0,
-            magnetUri: appendFastTrackers(String(t.magnet_url)),
+            magnetUri: repositoryService.enrichMagnetWithTrackers(String(t.magnet_url), 12),
             torrentUrl: t.torrent_url || undefined,
             provider: 'EZTV',
-            tracker: 'EZTV Official',
+            tracker: 'EZTV',
             imdbId,
           };
         });

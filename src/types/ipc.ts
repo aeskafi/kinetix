@@ -29,6 +29,7 @@ export interface MediaRelease {
   sizeFormatted: string;
   seeds: number;
   peers: number;
+  infoHash?: string;
   magnetUri?: string;
   torrentUrl?: string;
   directUrl?: string;
@@ -216,9 +217,11 @@ export interface SubtitleDownloadPayload {
 }
 
 export type ThemeMode = 'dark' | 'light' | 'system';
+export type UiLanguage = 'en' | 'fa' | 'tr';
 
 export interface AppSettings {
   theme?: ThemeMode;
+  uiLanguage?: UiLanguage;
   downloadDir: string;
   maxConnectionsPerServer: number;
   splitSegments: number;
@@ -232,6 +235,155 @@ export interface AppSettings {
   subdlApiKey: string;
   prowlarrUrl: string;
   prowlarrApiKey: string;
+}
+
+// ============================================================================
+// Dynamic Source & Seed Repository Contracts (Import / Export / Remote Sync)
+// ============================================================================
+
+export type ProviderEndpointKind =
+  | 'cinemeta'
+  | 'torrentio'
+  | 'yts'
+  | 'eztv'
+  | 'archive'
+  | 'subtitles_v3'
+  | 'custom';
+
+export interface TrackerEntry {
+  url: string;
+  enabled: boolean;
+  source?: string;
+}
+
+export interface TrackerSubscription {
+  id: string;
+  name: string;
+  url: string;
+  enabled: boolean;
+  lastSyncedAt?: string;
+}
+
+export interface ProviderEndpointConfig {
+  id: string;
+  name: string;
+  kind: ProviderEndpointKind;
+  baseUrl: string;
+  enabled: boolean;
+  description?: string;
+}
+
+export interface CatalogPack {
+  id: string;
+  name: string;
+  region: MediaRegion;
+  enabled: boolean;
+  description?: string;
+  sourceUrl?: string;
+  items: MediaSearchItem[];
+}
+
+export interface BilingualAlias {
+  keywords: string[];
+  englishQuery: string;
+  imdbId?: string;
+}
+
+export interface KinetixRepositoryBundle {
+  schema: 'kinetix-repository-v1';
+  name: string;
+  description?: string;
+  version: string;
+  author?: string;
+  homepage?: string;
+  updatedAt: string;
+  trackerSubscriptions: TrackerSubscription[];
+  trackers: TrackerEntry[];
+  providers: ProviderEndpointConfig[];
+  catalogPacks: CatalogPack[];
+  trailerIds: Record<string, string>;
+  bilingualAliases: BilingualAlias[];
+}
+
+export interface RepositorySummary {
+  totalTrackers: number;
+  enabledTrackers: number;
+  totalProviders: number;
+  enabledProviders: number;
+  totalCatalogPacks: number;
+  enabledCatalogPacks: number;
+  totalCatalogItems: number;
+  isEmpty: boolean;
+  updatedAt: string;
+}
+
+export type RepositoryImportMode = 'merge' | 'replace';
+
+export interface RepositoryImportResult {
+  addedTrackers: number;
+  addedProviders: number;
+  addedCatalogPacks: number;
+  addedCatalogItems: number;
+  formatDetected: 'kinetix-json' | 'tracker-list' | 'magnet-list';
+  summary: RepositorySummary;
+}
+
+export interface RepositoryExportOptions {
+  format: 'json' | 'json.gz' | 'trackers.txt';
+  includeTrackers?: boolean;
+  includeProviders?: boolean;
+  includeCatalogs?: boolean;
+}
+
+// ============================================================================
+// App Lock, OS Biometrics & AES-256-GCM Local Vault Contracts (from Jibam)
+// ============================================================================
+
+export type LockMethod = 'PIN' | 'PATTERN' | 'PASSWORD';
+
+export interface BiometricCapability {
+  available: boolean;
+  label: string;
+  platform: string;
+}
+
+export interface SecurityPolicyPatch {
+  primaryMethod?: LockMethod;
+  biometricEnabled?: boolean;
+  autoLockMinutes?: number;
+  lockOnMinimize?: boolean;
+  lockOnSystemSleep?: boolean;
+  keepDownloadsActiveWhenLocked?: boolean;
+}
+
+export interface SecurityStatus {
+  enabled: boolean;
+  locked: boolean;
+  primaryMethod: LockMethod;
+  hasPin: boolean;
+  pinLength: number;
+  hasPattern: boolean;
+  hasPassword: boolean;
+  biometricEnabled: boolean;
+  biometric: BiometricCapability;
+  autoLockMinutes: number;
+  lockOnMinimize: boolean;
+  lockOnSystemSleep: boolean;
+  keepDownloadsActiveWhenLocked: boolean;
+  vaultEncrypted: boolean;
+  vaultMethods: LockMethod[];
+  safeStorageAvailable: boolean;
+  failedAttempts: number;
+  lockedUntilIso: string | null;
+  uiLanguage: UiLanguage;
+  theme: ThemeMode;
+}
+
+export interface SecurityUnlockResult {
+  ok: boolean;
+  error?: string;
+  failedAttempts: number;
+  lockedUntilIso: string | null;
 }
 
 export interface TelemetryBroadcast {
@@ -286,8 +438,61 @@ export interface KinetixElectronAPI {
   openFolder: (filePathOrDir?: string) => Promise<boolean>;
   openExternal: (url: string) => Promise<boolean>;
 
-  // Real-time 500ms Telemetry Listener
+  // Dynamic Repository Manager (Trackers, Providers, Catalogs, Import/Export)
+  getRepository: () => Promise<KinetixRepositoryBundle>;
+  getRepositorySummary: () => Promise<RepositorySummary>;
+  importRepositoryText: (
+    rawContent: string,
+    mode: RepositoryImportMode,
+    sourceLabel?: string
+  ) => Promise<RepositoryImportResult>;
+  importRepositoryFromFile: (mode: RepositoryImportMode) => Promise<RepositoryImportResult | null>;
+  importRepositoryFromUrl: (
+    url: string,
+    mode: RepositoryImportMode
+  ) => Promise<RepositoryImportResult>;
+  exportRepositoryToFile: (options: RepositoryExportOptions) => Promise<string | null>;
+  exportRepositoryText: (options: RepositoryExportOptions) => Promise<string>;
+  addTracker: (url: string, source?: string) => Promise<KinetixRepositoryBundle>;
+  toggleTracker: (url: string, enabled: boolean) => Promise<KinetixRepositoryBundle>;
+  removeTracker: (url: string) => Promise<KinetixRepositoryBundle>;
+  syncTrackerSubscription: (id: string) => Promise<RepositoryImportResult>;
+  upsertProvider: (provider: ProviderEndpointConfig) => Promise<KinetixRepositoryBundle>;
+  toggleProvider: (id: string, enabled: boolean) => Promise<KinetixRepositoryBundle>;
+  removeProvider: (id: string) => Promise<KinetixRepositoryBundle>;
+  toggleCatalogPack: (id: string, enabled: boolean) => Promise<KinetixRepositoryBundle>;
+  removeCatalogPack: (id: string) => Promise<KinetixRepositoryBundle>;
+  addCustomCatalogItem: (
+    packId: string,
+    item: MediaSearchItem
+  ) => Promise<KinetixRepositoryBundle>;
+  clearRepository: () => Promise<KinetixRepositoryBundle>;
+
+  // App Lock, OS Biometrics & Encrypted Local Vault
+  security: {
+    getStatus: () => Promise<SecurityStatus>;
+    setPin: (pin: string) => Promise<SecurityStatus>;
+    removePin: () => Promise<SecurityStatus>;
+    setPattern: (pattern: number[]) => Promise<SecurityStatus>;
+    removePattern: () => Promise<SecurityStatus>;
+    setPassword: (password: string) => Promise<SecurityStatus>;
+    removePassword: () => Promise<SecurityStatus>;
+    updatePolicy: (patch: SecurityPolicyPatch) => Promise<SecurityStatus>;
+    setVaultEncrypted: (
+      enabled: boolean,
+      verify?: { method: LockMethod; value: string }
+    ) => Promise<SecurityStatus>;
+    disableLock: () => Promise<SecurityStatus>;
+    lockNow: () => Promise<SecurityStatus>;
+    unlock: (method: LockMethod, value: string) => Promise<SecurityUnlockResult>;
+    unlockBiometric: () => Promise<SecurityUnlockResult>;
+    testBiometric: () => Promise<{ ok: boolean; error?: string }>;
+    notifyActivity: () => Promise<void>;
+  };
+
+  // Real-time listeners
   onTelemetryUpdate: (callback: (data: TelemetryBroadcast) => void) => () => void;
+  onLockStateChanged: (callback: (locked: boolean) => void) => () => void;
 }
 
 declare global {

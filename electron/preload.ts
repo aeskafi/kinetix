@@ -4,8 +4,13 @@ import type {
   AppSettings,
   DiscoverCategory,
   KinetixElectronAPI,
+  LockMethod,
   MediaSearchItem,
   MediaType,
+  ProviderEndpointConfig,
+  RepositoryExportOptions,
+  RepositoryImportMode,
+  SecurityPolicyPatch,
   SpeedLimitPayload,
   SubtitleDownloadPayload,
   SubtitleSearchPayload,
@@ -65,7 +70,69 @@ const kinetixApi: KinetixElectronAPI = {
   openExternal: (url: string) =>
     ipcRenderer.invoke('system:openExternal', url),
 
-  // Real-time 500ms telemetry subscriber
+  // Dynamic Repository Manager
+  getRepository: () => ipcRenderer.invoke('repo:get'),
+  getRepositorySummary: () => ipcRenderer.invoke('repo:summary'),
+  importRepositoryText: (
+    rawContent: string,
+    mode: RepositoryImportMode,
+    sourceLabel?: string
+  ) => ipcRenderer.invoke('repo:importText', rawContent, mode, sourceLabel),
+  importRepositoryFromFile: (mode: RepositoryImportMode) =>
+    ipcRenderer.invoke('repo:importFile', mode),
+  importRepositoryFromUrl: (url: string, mode: RepositoryImportMode) =>
+    ipcRenderer.invoke('repo:importUrl', url, mode),
+  exportRepositoryToFile: (options: RepositoryExportOptions) =>
+    ipcRenderer.invoke('repo:exportFile', options),
+  exportRepositoryText: (options: RepositoryExportOptions) =>
+    ipcRenderer.invoke('repo:exportText', options),
+  addTracker: (url: string, source?: string) =>
+    ipcRenderer.invoke('repo:addTracker', url, source),
+  toggleTracker: (url: string, enabled: boolean) =>
+    ipcRenderer.invoke('repo:toggleTracker', url, enabled),
+  removeTracker: (url: string) =>
+    ipcRenderer.invoke('repo:removeTracker', url),
+  syncTrackerSubscription: (id: string) =>
+    ipcRenderer.invoke('repo:syncTrackerSub', id),
+  upsertProvider: (provider: ProviderEndpointConfig) =>
+    ipcRenderer.invoke('repo:upsertProvider', provider),
+  toggleProvider: (id: string, enabled: boolean) =>
+    ipcRenderer.invoke('repo:toggleProvider', id, enabled),
+  removeProvider: (id: string) =>
+    ipcRenderer.invoke('repo:removeProvider', id),
+  toggleCatalogPack: (id: string, enabled: boolean) =>
+    ipcRenderer.invoke('repo:toggleCatalogPack', id, enabled),
+  removeCatalogPack: (id: string) =>
+    ipcRenderer.invoke('repo:removeCatalogPack', id),
+  addCustomCatalogItem: (packId: string, item: MediaSearchItem) =>
+    ipcRenderer.invoke('repo:addCustomCatalogItem', packId, item),
+  clearRepository: () => ipcRenderer.invoke('repo:clear'),
+
+  // App Lock, OS Biometrics & Encrypted Local Vault
+  security: {
+    getStatus: () => ipcRenderer.invoke('security:getStatus'),
+    setPin: (pin: string) => ipcRenderer.invoke('security:setPin', pin),
+    removePin: () => ipcRenderer.invoke('security:removePin'),
+    setPattern: (pattern: number[]) => ipcRenderer.invoke('security:setPattern', pattern),
+    removePattern: () => ipcRenderer.invoke('security:removePattern'),
+    setPassword: (password: string) => ipcRenderer.invoke('security:setPassword', password),
+    removePassword: () => ipcRenderer.invoke('security:removePassword'),
+    updatePolicy: (patch: SecurityPolicyPatch) =>
+      ipcRenderer.invoke('security:updatePolicy', patch),
+    setVaultEncrypted: (
+      enabled: boolean,
+      verify?: { method: LockMethod; value: string }
+    ) => ipcRenderer.invoke('security:setVaultEncrypted', enabled, verify),
+    disableLock: () => ipcRenderer.invoke('security:disableLock'),
+    lockNow: () => ipcRenderer.invoke('security:lockNow'),
+    unlock: (method: LockMethod, value: string) =>
+      ipcRenderer.invoke('security:unlock', method, value),
+    unlockBiometric: () => ipcRenderer.invoke('security:unlockBiometric'),
+    testBiometric: () => ipcRenderer.invoke('security:testBiometric'),
+    notifyActivity: () => ipcRenderer.invoke('security:notifyActivity'),
+  },
+
+  // Real-time listeners
   onTelemetryUpdate: (callback: (data: TelemetryBroadcast) => void) => {
     const listener = (_event: Electron.IpcRendererEvent, data: TelemetryBroadcast) => {
       callback(data);
@@ -73,6 +140,15 @@ const kinetixApi: KinetixElectronAPI = {
     ipcRenderer.on('telemetry:update', listener);
     return () => {
       ipcRenderer.removeListener('telemetry:update', listener);
+    };
+  },
+  onLockStateChanged: (callback: (locked: boolean) => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, locked: boolean) => {
+      callback(locked);
+    };
+    ipcRenderer.on('security:lockChanged', listener);
+    return () => {
+      ipcRenderer.removeListener('security:lockChanged', listener);
     };
   },
 };

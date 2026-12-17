@@ -1,143 +1,109 @@
-# Kinetix — Cross-Platform Media Search, Download & Auto-Subtitle Manager
+<div align="center">
 
-**Kinetix** is a high-density, dark-mode-first desktop application inspired by **Internet Download Manager (IDM)** and **qBittorrent**, built with **Electron, Vite, React 18, TypeScript, and Tailwind CSS**. It combines an embedded 16-segment `aria2c` download accelerator, zero-config movie/series torrent & direct link discovery, and an intelligent release-synced Persian (`FA`) + English (`EN`) auto-subtitle engine.
+<img src="resources/icon.png" alt="Kinetix Logo" width="112" height="112" />
+
+# Kinetix
+
+### Cross-Platform Media Discovery, 16-Split Download Accelerator & Auto-Subtitle Manager
+
+**IDM-inspired high-density desktop manager for Linux, Windows, and macOS — powered by an embedded `aria2c` engine, modular Import/Export Repositories, Trailer & Trial Previews, and Jibam-grade App Lock + AES-256-GCM Local Vault.**
+
+*English • فارسی (RTL) • Türkçe*
+
+</div>
+
+---
+
+## Quick Start: Importing the Default Repository
+
+Kinetix ships **completely clean** — with **zero hardcoded torrent infoHashes, tracker lists, or third-party media links** compiled into the application. To start discovering movies, TV series, Iranian & World cinema, and Open-Source/FOSS media right away, import the exported default repository included in this repository:
+
+### Option A — 1-Click Remote Import (Fastest)
+1. Launch **Kinetix**.
+2. On the **Discover** screen (or click **Repos** in the top toolbar → **Import & Export**), click **"Import Official Default Repo (GitHub)"**, or paste the raw URL:
+   ```text
+   https://raw.githubusercontent.com/aeskafi/kinetix/main/kinetix-default-repo.json
+   ```
+3. Kinetix automatically loads the public BitTorrent trackers, live search/metadata endpoints (`Cinemeta`, `Torrentio`, `YTS`, `EZTV`, `Internet Archive`, `OpenSubtitles v3`), curated Global / Iranian / World / Open-Source catalogs, trailer IDs, and Persian bilingual aliases.
+
+### Option B — Import Local File from This Repo
+1. Download [`kinetix-default-repo.json`](./kinetix-default-repo.json) (full bundle) or [`kinetix-default-trackers.txt`](./kinetix-default-trackers.txt) (trackers only) from the root of this repository.
+2. Open **Kinetix** → click **Repos** (top toolbar) → **Import from File (`.json` / `.json.gz` / `.txt`)** and select the downloaded file.
+3. Choose **Merge** (to combine with your existing custom sources) or **Replace** (clean slate).
+
+### Exporting & Sharing Your Own Repositories
+Open **Repos → Import & Export** to export your customized trackers, providers, and catalog packs as:
+- **`.json`** — Human-readable `kinetix-repository-v1` bundle
+- **`.json.gz`** — Compressed snapshot
+- **`.txt`** — Plain newline-delimited tracker list
+
+> **Privacy Guarantee:** Personal API keys (Real-Debrid, OpenSubtitles, SubDL, Prowlarr) are stored encrypted via your OS Keychain (`safeStorage`) and are **never** included in exported repository files.
 
 ---
 
 ## Key Features
 
-### 1. Zero-External-Dependency Architecture & Embedded `aria2c` Sidecar
-- **Strict Electron Process Isolation:** `contextIsolation: true`, `nodeIntegration: false`, and a strictly typed `preload.ts` bridge (`window.kinetix`) via `contextBridge`.
-- **Automatic Binary Provisioning (`scripts/fetch-aria2.js`):** Automatically provisions the `aria2c` binary under `resources/bin/<platform>/aria2c` and ensures the Electron runtime binary is verified during `postinstall`.
-- **Managed JSON-RPC Daemon:** Spawns `aria2c` in the Electron Main process with WebSocket & HTTP JSON-RPC enabled:
-  - 16 parallel connections per server (`--max-connection-per-server=16 --split=16 --min-split-size=1M`)
-  - Full BitTorrent DHT, PEX, Local Peer Discovery (LPD), and 15+ fast public UDP/HTTP trackers pre-configured
-  - Automatic port conflict resolution (cleans up stale instances and probes free ports starting at `6800`)
-  - Session persistence (`--save-session` / `--input-file`) and graceful shutdown via `--stop-with-process` and `before-quit` hooks
-  - Automatic transition from BitTorrent `[METADATA]` resolution (`~80KB` info dictionary) to the `followedBy` multi-gigabyte video download task
+### 1. Dynamic Source & Seed Repository Manager (`electron/services/repository/`)
+- **Zero-Hardcoded Core:** Trackers, provider endpoints, and curated catalogs live in a modular repository engine (`kinetix-repositories.json`).
+- **4 Manageable Layers:** BitTorrent Trackers (with remote `.txt` subscription sync), Search/Indexer Providers (`Cinemeta`, `Torrentio`, `YTS`, `EZTV`, `Archive.org`, `OpenSubtitles v3`, custom URLs), Curated Catalog Packs (Global, Iranian, World, Open-Source/FOSS, Custom), and Bilingual Aliases.
+- **Smart Auto-Detecting Importer:** Supports Kinetix `.json` / `.json.gz` bundles, plain tracker `.txt` lists, and newline-separated `magnet:?` lists with automatic deduplication.
 
-### 2. Modular Search & Link Resolution Engine (`electron/services/search/`)
-- **Zero-Config Built-in Providers (No API Keys Required):**
-  - **`TorrentioProvider` + Cinemeta:** Queries Stremio Cinemeta (`v3-cinemeta.strem.io`) for IMDb metadata and fetches multi-tracker movie & TV series releases across `2160p (4K)`, `1080p`, and `720p` tiers with live seed/peer counts and file sizes.
-  - **`YtsProvider`:** Queries the YTS JSON API (`yts.mx/api/v2/list_movies.json`) for high-efficiency 720p/1080p/2160p movie encodes.
-  - **`DirectUrlProbe`:** Paste any direct `http://`, `https://`, `magnet:?`, or `.torrent` link into the search bar or **Add URL / Magnet** modal to perform an HTTP `HEAD` probe inspecting filename (`Content-Disposition`), `Content-Length`, and `Accept-Ranges` multi-segment resumability.
-- **Optional Pro Integrations (Configurable in Settings):**
-  - **Real-Debrid Resolver (`electron/services/debrid/realDebrid.ts`):** Converts magnet links into unrestricted high-speed HTTPS streams via `/rest/1.0/torrents/addMagnet`, `/rest/1.0/torrents/selectFiles/{id}`, and `/rest/1.0/unrestrict/link`.
-  - **Custom Prowlarr / Torznab Provider (`electron/services/search/prowlarrProvider.ts`):** Connect your self-hosted Prowlarr instance (`URL` + `X-Api-Key`) to search private and custom indexers.
+### 2. App Lock, OS Biometrics & AES-256-GCM Local Vault (`electron/services/security/`)
+- **4 Combinable Unlock Methods** (`scrypt` salted hashes + timing-safe verification):
+  - **PIN Code** (4–12 digits, numeric keypad + keyboard auto-submit)
+  - **3×3 Pattern Lock** (interactive SVG drag gesture with midpoint auto-connect)
+  - **Master Password** (6+ char passphrase)
+  - **OS Native Biometrics:** macOS **Touch ID / Apple Watch**, Windows **Windows Hello** (Face / Fingerprint), Linux **`fprintd`** with automatic **Polkit / PAM** fallback
+- **AES-256-GCM Encrypted Local Vault (`kinetix.vault`):** Optionally seals `kinetix-store.json` and `kinetix-repositories.json` into an authenticated AES-256-GCM vault on lock or exit and deletes plaintext files from disk while locked.
+- **Main-Process IPC Lock Gate:** While locked, all data/download/search/repository IPC channels are rejected in the Electron main process (`APP_LOCKED`), and live telemetry broadcasts pause until unlocked.
+- **OS Keychain Secret Protection:** Encrypts Real-Debrid, OpenSubtitles, SubDL, and Prowlarr API keys using Electron's `safeStorage`.
+- **Auto-Lock & Background Policy:** Idle timer (`1/5/15/30 min`), lock on minimize, lock on system sleep/screen lock, brute-force cooldown (`5/8/10` failed attempts), instant lock (`Ctrl/Cmd+L`), plus an option to **keep active `aria2c` downloads running in the background while locked**.
 
-### 3. Intelligent Auto-Subtitle Engine (`electron/services/subtitles/`)
-- **Multi-Provider Subtitle Search:**
-  1. **`OpenSubtitlesV3PublicProvider` (Zero-Config):** Queries `opensubtitles-v3.strem.io` by IMDb ID and season/episode without requiring user credentials.
-  2. **`OpenSubtitlesOfficialProvider` (Optional API Key):** Queries OpenSubtitles REST API v1 (`api.opensubtitles.com/api/v1/subtitles`) with IMDb ID, release query, and 64-bit OpenSubtitles movie file hash matching.
-  3. **`SubdlProvider` (Optional API Key):** Queries SubDL (`api.subdl.com/api/v1/subtitles`) for Persian (`fa`) and English (`en`) releases.
-- **Release-Sync Scoring Algorithm (`subtitleMatcher.ts`):**
-  - Tokenizes candidate subtitle releases against the target video release filename:
-    - **Release Group** (`YIFY`, `RARBG`, `PSA`, `GalaxyRG`, `EVO`, `NTb`, `FLUX`, etc.): **+45 pts**
-    - **Source** (`BluRay`, `WEB-DL`, `WEBRip`, `HDRip`): **+35 pts**
-    - **Resolution** (`2160p`, `1080p`, `720p`): **+20 pts**
-  - Exact Release Group + Source matches (`>= 80%`) display a **`Synced Match`** badge in the UI.
-- **Automatic Side-by-Side UTF-8 Saving:**
-  - Automatically downloads top-matched `.srt` subtitles for preferred languages (default: `['fa', 'en']`), extracts `.zip`/`.gz` archives in memory, converts legacy `windows-1256` Persian encodings to standard **UTF-8 with BOM** for RTL player compatibility, and saves them right next to the video file (`<video_basename>.fa.srt` and `<video_basename>.en.srt`).
+### 3. Live Discover Home Screen, Open-Source Hub & Built-in Trailer/Trial Preview
+- **Live Famous Discovery:** Fetches trending & top-rated movies and TV series from your configured providers alongside curated Global, Iranian (`ایرانی`), World & Anime, and Open-Source/FOSS collections (Blender Open Movies, Public Domain cinema, Linux documentaries & distro ISOs).
+- **Trailer & Direct Video Trial Preview (`MediaPreviewModal`):**
+  - Plays **Direct HTML5 Video Trials** directly inside Kinetix for open-source / Archive.org / direct HTTP video streams.
+  - Plays **Official HD YouTube Trailers** alongside IMDb rating, cast, director, runtime, license, and ready-to-download top releases.
+- **TV Season & Episode Selector:** Switch seasons/episodes inline and fetch releases across multiple indexers on demand.
 
-### 4. IDM-Inspired High-Density Dark UI (`src/components/`)
-- **Top Action Toolbar:** Quick actions (`Add URL / Magnet`, `Resume`, `Pause`, `Pause All`, `Stop/Remove`, `Open Folder`, `Settings`), Global Speed Limiter toggle, Auto-Subtitle language quick-toggles (`FA`, `EN`), and live global DL/UL speed meters.
-- **Unified Search & Discovery View:** Media cards with posters, IMDb ratings, expandable release tables sorted by Resolution (`4K -> 1080p -> 720p`), Seeders, or File Size, plus 1-click subtitle preview and download controls.
-- **Download Queue Table & Bottom Inspector Drawer:**
-  - Category filters (`All Downloads`, `Downloading`, `Completed`, `Torrents`, `Direct HTTP`) and `Auto-Sleep on Finish` toggle.
-  - Real-time 500ms telemetry inspector featuring a live SVG transfer speed graph, **16-segment IDM chunk progress grid**, **Matched Subtitles** drawer, **Peers** tab, and **Trackers** tab.
+### 4. Embedded 16-Split `aria2c` Engine & Auto-Subtitle Sync
+- **Managed `aria2c` Sidecar:** 16-connection parallel HTTP/HTTPS splitting, BitTorrent DHT/PEX/LPD, live dynamic tracker injection, automatic port resolution, and session persistence.
+- **Release-Sync Auto-Subtitles:** Scores subtitle candidates by Release Group (+45), Source (+35), and Resolution (+20), converts legacy `windows-1256` Persian encodings to **UTF-8 with BOM**, and saves side-by-side `.fa.srt` / `.en.srt` next to the video.
+- **Multi-Language UI & Typography:** Switch live between **English**, **فارسی (RTL with bundled Vazirmatn fontconfig rules)**, and **Türkçe**, with both Dark (IDM Pro) and Daylight Light modes (`Ctrl+Shift+L`).
 
 ---
 
-## Project Structure
-
-```text
-kinetix/
-├── electron/
-│   ├── main.ts                                    # Electron Main process entry & IPC registration
-│   ├── preload.ts                                 # Context-isolated window.kinetix bridge
-│   └── services/
-│       ├── aria2/
-│       │   ├── aria2Sidecar.ts                    # Embedded aria2c daemon spawner & port resolver
-│       │   └── aria2RpcClient.ts                  # JSON-RPC 2.0 controller & 500ms telemetry loop
-│       ├── debrid/
-│       │   └── realDebrid.ts                      # Real-Debrid REST API v1.0 magnet unrestrictor
-│       ├── search/
-│       │   ├── directUrlProbe.ts                  # HTTP HEAD link probe (size, filename, ranges)
-│       │   ├── prowlarrProvider.ts                # Custom Prowlarr / Torznab indexer search
-│       │   ├── searchService.ts                   # Multi-provider search aggregator
-│       │   ├── torrentioProvider.ts               # Cinemeta + Torrentio catalog/stream provider
-│       │   └── ytsProvider.ts                     # Official YTS.mx movie API provider
-│       ├── store/
-│       │   └── appStore.ts                        # Persistent JSON settings & queue state store
-│       └── subtitles/
-│           ├── openSubtitlesOfficialProvider.ts   # OpenSubtitles REST API v1 + 64-bit file hash
-│           ├── openSubtitlesV3PublicProvider.ts   # Zero-config OpenSubtitles v3 provider
-│           ├── subdlProvider.ts                   # SubDL Persian/English subtitle provider
-│           ├── subtitleMatcher.ts                 # Release-Sync tokenizer & scoring algorithm
-│           └── subtitleService.ts                 # Multi-provider orchestrator & UTF-8 side-by-side saver
-├── resources/
-│   ├── fonts.conf                                 # Clean Linux Fontconfig configuration
-│   └── bin/<platform>/aria2c                      # Bundled platform aria2c binary
-├── scripts/
-│   └── fetch-aria2.js                             # Automated aria2c & Electron binary provisioner
-├── src/
-│   ├── App.tsx                                    # Main React application layout
-│   ├── main.tsx                                   # React DOM root
-│   ├── index.css                                  # Tailwind CSS & custom dark scrollbar theme
-│   ├── types/
-│   │   └── ipc.ts                                 # Shared strict TypeScript IPC contracts
-│   └── components/
-│       ├── AddUrlModal.tsx                        # Direct URL / Magnet HEAD probe & add dialog
-│       ├── DownloadQueueTable.tsx                 # Sortable IDM download table & category sidebar
-│       ├── InspectorDrawer.tsx                    # Speed graph, 16-segment grid, peers & subtitles
-│       ├── SearchDiscoveryView.tsx                # Unified movie/series discovery & release table
-│       ├── SettingsModal.tsx                      # Engine settings & API key integrations
-│       ├── SubtitlePreviewModal.tsx               # Release-Sync subtitle matcher preview modal
-│       └── TopToolbar.tsx                         # IDM action toolbar & quick toggles
-├── package.json
-├── tsconfig.json
-├── tailwind.config.js
-└── vite.config.ts
-```
-
----
-
-## Getting Started
+## Development & Testing
 
 ### Prerequisites
-- **Node.js** 18+ (tested up to Node.js v26)
+- **Node.js** 20+
 - **npm** 9+
 
-### Installation
-
+### Commands
 ```bash
+# Install dependencies & provision host aria2c binary
 npm install
-```
 
-> During `postinstall`, `node scripts/fetch-aria2.js` automatically provisions the `aria2c` binary into `resources/bin/<platform>/aria2c` and verifies the Electron runtime binary.
-
-### Running in Development Mode
-
-```bash
+# Run in development mode
 npm run dev
-```
 
-### Type-Checking & Production Build
-
-```bash
+# Run TypeScript typecheck
 npm run typecheck
+
+# Run unit tests (Security, Vault, Biometrics & Repository Import/Export)
+npm test
+
+# Production build (React renderer + Electron main/preload)
 npm run build
+
+# Regenerate multi-platform icons from resources/icon-master.png
+npm run generate-icons
+
+# Package installers into release/
+npm run package:linux   # AppImage, .deb, .tar.gz
+npm run package:win     # NSIS .exe, portable .zip
+npm run package:mac     # Apple Silicon arm64 & Intel x64
 ```
-
-### Building Distributable Desktop Packages (`AppImage`, `NSIS`, `DMG`)
-
-```bash
-npm run package:linux
-npm run package:win
-npm run package:mac
-```
-
-Packages are output to the `release/` directory with `resources/bin` bundled via `extraResources`.
 
 ---
 
@@ -146,5 +112,4 @@ Packages are output to the `release/` directory with `resources/bin` bundled via
 Architected & Crafted by **Arham Eskafi**
 - **Website:** [https://arham.dev](https://arham.dev)
 - **Email & Feedback:** [me@arham.dev](mailto:me@arham.dev)
-- **In-App Rating & Feedback:** Click the **★ Rate & Feedback** badge in Kinetix's top toolbar or status footer to send a 1–5 star rating, feature suggestion, or bug report directly to `me@arham.dev`.
-
+- **In-App Rating & Feedback:** Click **★ Rate & Feedback** in Kinetix's top toolbar or footer.

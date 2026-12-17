@@ -5,7 +5,7 @@ import type {
   MediaType,
   ReleaseQuality,
 } from '../../../src/types/ipc';
-import { FAST_PUBLIC_TRACKERS } from '../aria2/aria2Sidecar';
+import { repositoryService } from '../repository/repositoryService';
 
 const KNOWN_GROUPS = [
   'YIFY',
@@ -26,9 +26,7 @@ const KNOWN_GROUPS = [
 ];
 
 export function buildMagnetWithTrackers(infoHash: string, releaseTitle: string): string {
-  const dn = encodeURIComponent(releaseTitle);
-  const tr = FAST_PUBLIC_TRACKERS.map((t) => `&tr=${encodeURIComponent(t)}`).join('');
-  return `magnet:?xt=urn:btih:${infoHash}&dn=${dn}${tr}`;
+  return repositoryService.buildMagnet(infoHash, releaseTitle);
 }
 
 function parseSizeToBytes(sizeStr: string): number {
@@ -85,12 +83,19 @@ export interface CinemetaRichMeta {
 }
 
 export class TorrentioProvider {
-  private readonly cinemetaBase = 'https://v3-cinemeta.strem.io/catalog';
-  private readonly cinemetaMetaBase = 'https://v3-cinemeta.strem.io/meta';
-  private readonly torrentioBase = 'https://torrentio.strem.fun/stream';
+  private getCinemetaBase(): string | null {
+    return repositoryService.getProviderUrls('cinemeta')[0] || null;
+  }
+
+  private getTorrentioBase(): string | null {
+    return repositoryService.getProviderUrls('torrentio')[0] || null;
+  }
 
   private async searchCatalog(query: string, type: 'movie' | 'series'): Promise<any[]> {
-    const url = `${this.cinemetaBase}/${type}/top/search=${encodeURIComponent(query)}.json`;
+    const cinemeta = this.getCinemetaBase();
+    if (!cinemeta) return [];
+
+    const url = `${cinemeta}/catalog/${type}/top/search=${encodeURIComponent(query)}.json`;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 6000);
     try {
@@ -108,15 +113,15 @@ export class TorrentioProvider {
     }
   }
 
-  /**
-   * Fetches live Trending or Top IMDb Rated movies/series from Cinemeta for Discover home screen.
-   */
   public async fetchPopularCatalog(
     type: 'movie' | 'series',
     catalog: 'top' | 'imdbRating' = 'top',
     limit = 14
   ): Promise<MediaSearchItem[]> {
-    const url = `${this.cinemetaBase}/${type}/${catalog}.json`;
+    const cinemeta = this.getCinemetaBase();
+    if (!cinemeta) return [];
+
+    const url = `${cinemeta}/catalog/${type}/${catalog}.json`;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 6500);
     try {
@@ -150,15 +155,12 @@ export class TorrentioProvider {
             runtime: meta.runtime ? String(meta.runtime) : undefined,
             director: Array.isArray(meta.director) ? meta.director.join(', ') : undefined,
             cast: Array.isArray(meta.cast) ? meta.cast.slice(0, 6) : undefined,
-            posterUrl:
-              meta.poster || `https://images.metahub.space/poster/medium/${imdbId}/img`,
-            backdropUrl:
-              meta.background ||
-              `https://images.metahub.space/background/medium/${imdbId}/img`,
+            posterUrl: meta.poster || '',
+            backdropUrl: meta.background || undefined,
             trailerYoutubeId: firstTrailer,
             synopsis:
               meta.description ||
-              'Popular title discovered live via Cinemeta. Expand to fetch high-seed releases.',
+              'Popular title discovered live via configured metadata provider. Expand to fetch releases.',
             genres: Array.isArray(meta.genres) ? meta.genres : ['Drama'],
             needsReleaseFetch: true,
             releases: [],
@@ -171,16 +173,15 @@ export class TorrentioProvider {
     }
   }
 
-  /**
-   * Fetches full rich metadata + official YouTube trailers + cast/director/runtime from Cinemeta.
-   */
   public async fetchMetadataWithTrailers(
     imdbId: string,
     type: 'movie' | 'series'
   ): Promise<CinemetaRichMeta | null> {
     if (!imdbId || !imdbId.startsWith('tt')) return null;
+    const cinemeta = this.getCinemetaBase();
+    if (!cinemeta) return null;
 
-    const url = `${this.cinemetaMetaBase}/${type}/${imdbId}.json`;
+    const url = `${cinemeta}/meta/${type}/${imdbId}.json`;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 6000);
     try {
@@ -264,9 +265,12 @@ export class TorrentioProvider {
     season = 1,
     episode = 1
   ): Promise<MediaRelease[]> {
+    const torrentio = this.getTorrentioBase();
+    if (!torrentio) return [];
+
     const streamTarget =
       type === 'series' ? `series/${imdbId}:${season}:${episode}` : `movie/${imdbId}`;
-    const url = `${this.torrentioBase}/${streamTarget}.json`;
+    const url = `${torrentio}/stream/${streamTarget}.json`;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 6500);
     try {
@@ -293,7 +297,7 @@ export class TorrentioProvider {
           const seeds = seedMatch ? parseInt(seedMatch[1], 10) : 45;
           const quality = detectQuality(`${s.name || ''} ${releaseTitle}`);
           const source = detectSource(releaseTitle);
-          const tracker = trackerMatch ? trackerMatch[1] : 'Torrentio';
+          const tracker = trackerMatch ? trackerMatch[1] : 'Indexer';
           const releaseGroup = tracker === 'YTS' ? 'YIFY' : detectReleaseGroup(releaseTitle);
 
           return {
@@ -306,6 +310,7 @@ export class TorrentioProvider {
             sizeFormatted,
             seeds,
             peers: Math.max(5, Math.round(seeds * 0.35)),
+            infoHash: String(s.infoHash).toLowerCase(),
             magnetUri: buildMagnetWithTrackers(s.infoHash, releaseTitle),
             provider: tracker === 'YTS' ? 'YTS' : 'Torrentio',
             tracker,
@@ -368,12 +373,11 @@ export class TorrentioProvider {
           type: meta.mediaType,
           rating: parseFloat(meta.imdbRating) || 8.0,
           runtime: meta.runtime ? String(meta.runtime) : undefined,
-          posterUrl: meta.poster || `https://images.metahub.space/poster/medium/${imdbId}/img`,
-          backdropUrl:
-            meta.background || `https://images.metahub.space/background/medium/${imdbId}/img`,
+          posterUrl: meta.poster || '',
+          backdropUrl: meta.background || undefined,
           trailerYoutubeId: firstTrailer,
-          synopsis: meta.description || 'Multi-source torrent catalog stream via Cinemeta & Torrentio.',
-          genres: Array.isArray(meta.genres) ? meta.genres : ['Sci-Fi', 'Thriller'],
+          synopsis: meta.description || 'Multi-source catalog release.',
+          genres: Array.isArray(meta.genres) ? meta.genres : ['Drama'],
           releases,
         };
       })

@@ -33,16 +33,21 @@ jobs:
       - name: Run TypeScript typecheck
         run: npm run typecheck
 
+      - name: Run unit tests (Security, Vault & Repository Engine)
+        run: npm test
+
       - name: Build renderer & Electron main bundles
         run: npm run build
 
-      - name: Verify desktop branding & fontconfig assets
+      - name: Verify desktop branding, fontconfig & default repository exports
         run: |
           test -s resources/icon.png
           test -s resources/icon.ico
           test -s public/icon.png
           test -s resources/fonts.conf
+          test -s kinetix-default-repo.json
+          test -s kinetix-default-trackers.txt
           test -s dist/index.html
           test -s dist-electron/main.js
           test -s dist-electron/preload.js
-          echo "All Kinetix build & branding assets verified."
+          echo "All Kinetix build, test, branding & repository assets verified."

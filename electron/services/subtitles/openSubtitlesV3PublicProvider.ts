@@ -1,4 +1,5 @@
 import type { SubtitleCandidate } from '../../../src/types/ipc';
+import { repositoryService } from '../repository/repositoryService';
 import { scoreSubtitleCandidate } from './subtitleMatcher';
 
 const LANG_MAP: Record<string, { code: string; name: string }> = {
@@ -15,14 +16,17 @@ const LANG_MAP: Record<string, { code: string; name: string }> = {
 };
 
 export class OpenSubtitlesV3PublicProvider {
-  private readonly baseUrl = 'https://opensubtitles-v3.strem.io/subtitles';
-
   public async search(
     imdbId: string,
     releaseTitle: string,
     languages: string[]
   ): Promise<SubtitleCandidate[]> {
     if (!imdbId || !imdbId.startsWith('tt')) {
+      return [];
+    }
+
+    const baseUrl = repositoryService.getProviderUrls('subtitles_v3')[0];
+    if (!baseUrl) {
       return [];
     }
 
@@ -36,7 +40,7 @@ export class OpenSubtitlesV3PublicProvider {
       targetId = `${imdbId}:${s}:${e}`;
     }
 
-    const url = `${this.baseUrl}/${type}/${targetId}.json`;
+    const url = `${baseUrl}/${type}/${targetId}.json`;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 6500);
 

@@ -1,21 +1,39 @@
-import { app, BrowserWindow, ipcMain, session, shell } from 'electron';
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  powerMonitor,
+  safeStorage,
+  session,
+  shell,
+  systemPreferences,
+} from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import type {
   AddDownloadPayload,
   AppSettings,
   DiscoverCategory,
+  LockMethod,
   MediaSearchItem,
   MediaType,
+  ProviderEndpointConfig,
+  RepositoryExportOptions,
+  RepositoryImportMode,
+  SecurityPolicyPatch,
   SpeedLimitPayload,
   SubtitleDownloadPayload,
   SubtitleSearchPayload,
 } from '../src/types/ipc';
 import { appStore } from './services/store/appStore';
+import { repositoryService } from './services/repository/repositoryService';
 import { aria2Controller } from './services/aria2/aria2RpcClient';
 import { searchService } from './services/search/searchService';
 import { subtitleService } from './services/subtitles/subtitleService';
 import { realDebridResolver } from './services/debrid/realDebrid';
+import { createOsBiometricAdapter } from './services/security/biometrics';
+import { SecurityService } from './services/security/securityService';
 
 if (process.platform === 'linux' && !process.env.FONTCONFIG_FILE) {
   const fontConfigCandidates = [
@@ -32,6 +50,46 @@ if (process.platform === 'linux' && !process.env.FONTCONFIG_FILE) {
 
 let mainWindow: BrowserWindow | null = null;
 let isQuitting = false;
+let securityService: SecurityService;
+
+function initSecurity(): void {
+  const biometrics = createOsBiometricAdapter(systemPreferences);
+  securityService = new SecurityService(
+    appStore.getUserDataDir(),
+    [appStore.getStorePath(), repositoryService.getRepoPath()],
+    safeStorage,
+    biometrics,
+    {
+      onBeforeEncryptVault: () => {
+        appStore.save();
+      },
+      onAfterDecryptVault: () => {
+        appStore.load();
+        repositoryService.load();
+        searchService.clearCache();
+      },
+      onLockStateChanged: (locked, keepDownloadsActive) => {
+        if (locked && !keepDownloadsActive) {
+          void aria2Controller.pauseAll();
+        }
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('security:lockChanged', locked);
+        }
+      },
+    }
+  );
+
+  // Wire OS Keychain secret encryption for Real-Debrid / OpenSubtitles / SubDL / Prowlarr API keys
+  appStore.setSecretCodec({
+    encrypt: (plain) => securityService.encryptSecretString(plain),
+    decrypt: (stored) => securityService.decryptSecretString(stored),
+  });
+
+  if (!securityService.isLocked()) {
+    const s = appStore.getSettings();
+    securityService.syncDisplayPrefs(s.uiLanguage || 'en', s.theme || 'dark');
+  }
+}
 
 function resolveAppIconPath(): string | undefined {
   const candidates = [
@@ -71,93 +129,183 @@ function createMainWindow(): void {
     void mainWindow.loadFile(path.join(__dirname, '../dist/index.html'));
   }
 
+  mainWindow.on('minimize', () => {
+    void securityService.getStatus().then((st) => {
+      if (st.enabled && st.lockOnMinimize && !st.locked) {
+        securityService.lockNow();
+      }
+    });
+  });
+
   mainWindow.on('closed', () => {
     mainWindow = null;
   });
 }
 
 function registerIpcHandlers(): void {
+  // --- 0. Security & App Lock IPC (always accessible for status/unlock) ---
+  ipcMain.handle('security:getStatus', () => securityService.getStatus());
+  ipcMain.handle('security:setPin', (_e, pin: string) => securityService.setPin(pin));
+  ipcMain.handle('security:removePin', () => securityService.removePin());
+  ipcMain.handle('security:setPattern', (_e, pattern: number[]) =>
+    securityService.setPattern(pattern)
+  );
+  ipcMain.handle('security:removePattern', () => securityService.removePattern());
+  ipcMain.handle('security:setPassword', (_e, password: string) =>
+    securityService.setPassword(password)
+  );
+  ipcMain.handle('security:removePassword', () => securityService.removePassword());
+  ipcMain.handle('security:updatePolicy', (_e, patch: SecurityPolicyPatch) =>
+    securityService.updatePolicy(patch)
+  );
+  ipcMain.handle(
+    'security:setVaultEncrypted',
+    (_e, enabled: boolean, verify?: { method: LockMethod; value: string }) =>
+      securityService.setVaultEncrypted(enabled, verify)
+  );
+  ipcMain.handle('security:disableLock', () => securityService.disableLock());
+  ipcMain.handle('security:lockNow', () => securityService.lockNow());
+  ipcMain.handle('security:unlock', (_e, method: LockMethod, value: string) =>
+    securityService.unlock(method, value)
+  );
+  ipcMain.handle('security:unlockBiometric', () => securityService.unlockBiometric());
+  ipcMain.handle('security:testBiometric', () => securityService.testBiometric());
+  ipcMain.handle('security:notifyActivity', () => {
+    securityService.notifyActivity();
+  });
+
+  // Main-Process IPC Lock Gate — blocks all data/action IPC channels while locked
+  const handleUnlocked = <Args extends unknown[], R>(
+    channel: string,
+    fn: (...args: Args) => R | Promise<R>
+  ) => {
+    ipcMain.handle(channel, async (_event, ...args) => {
+      if (securityService.isLocked()) {
+        throw new Error('APP_LOCKED');
+      }
+      securityService.notifyActivity();
+      return fn(...(args as Args));
+    });
+  };
+
   // 1. Download Manager & Aria2 RPC Controller
-  ipcMain.handle('download:add', async (_event, payload: AddDownloadPayload) => {
-    return aria2Controller.addDownload(payload);
-  });
-
-  ipcMain.handle('download:pause', async (_event, gid: string) => {
-    return aria2Controller.pauseDownload(gid);
-  });
-
-  ipcMain.handle('download:resume', async (_event, gid: string) => {
-    return aria2Controller.resumeDownload(gid);
-  });
-
-  ipcMain.handle('download:pauseAll', async () => {
-    return aria2Controller.pauseAll();
-  });
-
-  ipcMain.handle('download:resumeAll', async () => {
-    return aria2Controller.resumeAll();
-  });
-
-  ipcMain.handle('download:remove', async (_event, gid: string, deleteFiles?: boolean) => {
-    return aria2Controller.removeDownload(gid, deleteFiles);
-  });
-
-  ipcMain.handle('download:clearCompleted', async () => {
-    return aria2Controller.clearCompleted();
-  });
-
-  ipcMain.handle('download:setSpeedLimit', async (_event, payload: SpeedLimitPayload) => {
-    return aria2Controller.setSpeedLimit(payload);
-  });
-
-  ipcMain.handle('download:list', async () => {
-    return aria2Controller.getTelemetrySnapshot();
-  });
+  handleUnlocked('download:add', (payload: AddDownloadPayload) =>
+    aria2Controller.addDownload(payload)
+  );
+  handleUnlocked('download:pause', (gid: string) => aria2Controller.pauseDownload(gid));
+  handleUnlocked('download:resume', (gid: string) => aria2Controller.resumeDownload(gid));
+  handleUnlocked('download:pauseAll', () => aria2Controller.pauseAll());
+  handleUnlocked('download:resumeAll', () => aria2Controller.resumeAll());
+  handleUnlocked('download:remove', (gid: string, deleteFiles?: boolean) =>
+    aria2Controller.removeDownload(gid, deleteFiles)
+  );
+  handleUnlocked('download:clearCompleted', () => aria2Controller.clearCompleted());
+  handleUnlocked('download:setSpeedLimit', (payload: SpeedLimitPayload) =>
+    aria2Controller.setSpeedLimit(payload)
+  );
+  handleUnlocked('download:list', () => aria2Controller.getTelemetrySnapshot());
 
   // 2. Modular Search, Discover Feed & Trailer Preview Engine
-  ipcMain.handle('search:query', async (_event, query: string) => {
-    return searchService.search(query);
-  });
-
-  ipcMain.handle(
+  handleUnlocked('search:query', (query: string) => searchService.search(query));
+  handleUnlocked(
     'search:discover',
-    async (_event, category?: DiscoverCategory, forceRefresh?: boolean) => {
-      return searchService.getDiscoverFeed(category || 'trending', Boolean(forceRefresh));
-    }
+    (category?: DiscoverCategory, forceRefresh?: boolean) =>
+      searchService.getDiscoverFeed(category || 'trending', Boolean(forceRefresh))
+  );
+  handleUnlocked('search:mediaReleases', (imdbId: string, type: MediaType, title?: string) =>
+    searchService.fetchMediaReleases(imdbId, type, title)
+  );
+  handleUnlocked('search:episodeReleases', (imdbId: string, season: number, episode: number) =>
+    searchService.fetchEpisodeReleases(imdbId, season, episode)
+  );
+  handleUnlocked('media:getPreview', (item: MediaSearchItem) =>
+    searchService.getMediaPreview(item)
+  );
+  handleUnlocked('search:probeUrl', (url: string) => searchService.probeUrl(url));
+  handleUnlocked('debrid:resolve', (magnetOrUrl: string) =>
+    realDebridResolver.resolveMagnetOrLink(magnetOrUrl)
   );
 
-  ipcMain.handle(
-    'search:mediaReleases',
-    async (_event, imdbId: string, type: MediaType, title?: string) => {
-      return searchService.fetchMediaReleases(imdbId, type, title);
-    }
+  // 3. Dynamic Repository Manager (Trackers, Providers, Catalogs, Import/Export)
+  handleUnlocked('repo:get', () => repositoryService.getBundle());
+  handleUnlocked('repo:summary', () => repositoryService.getSummary());
+  handleUnlocked(
+    'repo:importText',
+    (rawContent: string, mode: RepositoryImportMode, sourceLabel?: string) =>
+      repositoryService.importFromRawContent(rawContent, mode, sourceLabel)
   );
-
-  ipcMain.handle(
-    'search:episodeReleases',
-    async (_event, imdbId: string, season: number, episode: number) => {
-      return searchService.fetchEpisodeReleases(imdbId, season, episode);
-    }
+  handleUnlocked('repo:importUrl', (url: string, mode: RepositoryImportMode) =>
+    repositoryService.importFromUrl(url, mode)
   );
-
-  ipcMain.handle('media:getPreview', async (_event, item: MediaSearchItem) => {
-    return searchService.getMediaPreview(item);
+  handleUnlocked('repo:importFile', async (mode: RepositoryImportMode) => {
+    const picked = await dialog.showOpenDialog({
+      title: 'Import Kinetix Repository or Tracker List',
+      properties: ['openFile'],
+      filters: [
+        { name: 'Kinetix Repositories & Lists', extensions: ['json', 'gz', 'txt'] },
+        { name: 'All Files', extensions: ['*'] },
+      ],
+    });
+    if (picked.canceled || picked.filePaths.length === 0) return null;
+    const filePath = picked.filePaths[0];
+    const buf = fs.readFileSync(filePath);
+    return repositoryService.importFromBuffer(buf, mode, path.basename(filePath));
   });
-
-  ipcMain.handle('search:probeUrl', async (_event, url: string) => {
-    return searchService.probeUrl(url);
+  handleUnlocked('repo:exportFile', async (options: RepositoryExportOptions) => {
+    const built = repositoryService.buildExportPayload(options);
+    const saved = await dialog.showSaveDialog({
+      title: 'Export Kinetix Repository',
+      defaultPath: built.suggestedFilename,
+      filters: [
+        options.format === 'trackers.txt'
+          ? { name: 'Tracker List (*.txt)', extensions: ['txt'] }
+          : options.format === 'json.gz'
+          ? { name: 'Compressed Repository (*.json.gz)', extensions: ['gz'] }
+          : { name: 'Kinetix Repository JSON (*.json)', extensions: ['json'] },
+      ],
+    });
+    if (saved.canceled || !saved.filePath) return null;
+    fs.writeFileSync(saved.filePath, built.buffer);
+    return saved.filePath;
   });
+  handleUnlocked('repo:exportText', (options: RepositoryExportOptions) =>
+    repositoryService.buildExportPayload(options).text
+  );
+  handleUnlocked('repo:addTracker', (url: string, source?: string) =>
+    repositoryService.addTracker(url, source)
+  );
+  handleUnlocked('repo:toggleTracker', (url: string, enabled: boolean) =>
+    repositoryService.toggleTracker(url, enabled)
+  );
+  handleUnlocked('repo:removeTracker', (url: string) => repositoryService.removeTracker(url));
+  handleUnlocked('repo:syncTrackerSub', (id: string) =>
+    repositoryService.syncTrackerSubscription(id)
+  );
+  handleUnlocked('repo:upsertProvider', (provider: ProviderEndpointConfig) =>
+    repositoryService.upsertProvider(provider)
+  );
+  handleUnlocked('repo:toggleProvider', (id: string, enabled: boolean) =>
+    repositoryService.toggleProvider(id, enabled)
+  );
+  handleUnlocked('repo:removeProvider', (id: string) =>
+    repositoryService.removeProvider(id)
+  );
+  handleUnlocked('repo:toggleCatalogPack', (id: string, enabled: boolean) =>
+    repositoryService.toggleCatalogPack(id, enabled)
+  );
+  handleUnlocked('repo:removeCatalogPack', (id: string) =>
+    repositoryService.removeCatalogPack(id)
+  );
+  handleUnlocked('repo:addCustomCatalogItem', (packId: string, item: MediaSearchItem) =>
+    repositoryService.addCustomCatalogItem(packId, item)
+  );
+  handleUnlocked('repo:clear', () => repositoryService.clearRepository());
 
-  ipcMain.handle('debrid:resolve', async (_event, magnetOrUrl: string) => {
-    return realDebridResolver.resolveMagnetOrLink(magnetOrUrl);
-  });
-
-  // 3. Intelligent Auto-Subtitle Engine
-  ipcMain.handle('subtitles:search', async (_event, payload: SubtitleSearchPayload) => {
-    return subtitleService.searchSubtitles(payload);
-  });
-
-  ipcMain.handle('subtitles:download', async (_event, payload: SubtitleDownloadPayload) => {
+  // 4. Intelligent Auto-Subtitle Engine
+  handleUnlocked('subtitles:search', (payload: SubtitleSearchPayload) =>
+    subtitleService.searchSubtitles(payload)
+  );
+  handleUnlocked('subtitles:download', async (payload: SubtitleDownloadPayload) => {
     const saved = await subtitleService.downloadAndSaveSideBySide(payload);
     if (payload.gid) {
       const task = appStore.getTask(payload.gid);
@@ -174,13 +322,11 @@ function registerIpcHandlers(): void {
     return saved;
   });
 
-  // 4. Settings & System Utilities
-  ipcMain.handle('settings:get', async () => {
-    return appStore.getSettings();
-  });
-
-  ipcMain.handle('settings:update', async (_event, partial: Partial<AppSettings>) => {
+  // 5. Settings & System Utilities
+  handleUnlocked('settings:get', () => appStore.getSettings());
+  handleUnlocked('settings:update', async (partial: Partial<AppSettings>) => {
     const updated = appStore.updateSettings(partial);
+    securityService.syncDisplayPrefs(updated.uiLanguage || 'en', updated.theme || 'dark');
     if (partial.globalSpeedLimitKbps !== undefined || partial.speedLimiterEnabled !== undefined) {
       const effectiveLimit = updated.speedLimiterEnabled ? updated.globalSpeedLimitKbps : 0;
       await aria2Controller.setSpeedLimit({ globalLimitKbps: effectiveLimit });
@@ -188,7 +334,7 @@ function registerIpcHandlers(): void {
     return updated;
   });
 
-  ipcMain.handle('system:openFolder', async (_event, filePathOrDir?: string) => {
+  handleUnlocked('system:openFolder', async (filePathOrDir?: string) => {
     const target = filePathOrDir || appStore.getSettings().downloadDir;
     try {
       if (fs.existsSync(target) && fs.statSync(target).isFile()) {
@@ -205,7 +351,7 @@ function registerIpcHandlers(): void {
     }
   });
 
-  ipcMain.handle('system:openExternal', async (_event, url: string) => {
+  handleUnlocked('system:openExternal', async (url: string) => {
     try {
       if (
         typeof url === 'string' &&
@@ -224,6 +370,8 @@ function registerIpcHandlers(): void {
 }
 
 app.whenReady().then(async () => {
+  initSecurity();
+
   // Ensure YouTube trailer embeds work cleanly in packaged Electron (file://) without Error 153
   session.defaultSession.webRequest.onBeforeSendHeaders(
     {
@@ -239,12 +387,23 @@ app.whenReady().then(async () => {
     }
   );
 
+  // System sleep / screen lock auto-lock hooks
+  const handleSystemSleepOrLock = () => {
+    void securityService.getStatus().then((st) => {
+      if (st.enabled && st.lockOnSystemSleep && !st.locked) {
+        securityService.lockNow();
+      }
+    });
+  };
+  powerMonitor.on('suspend', handleSystemSleepOrLock);
+  powerMonitor.on('lock-screen', handleSystemSleepOrLock);
+
   registerIpcHandlers();
   await aria2Controller.initialize();
 
-  // Broadcast 500ms telemetry to renderer over IPC
+  // Broadcast 500ms telemetry to renderer ONLY when unlocked (zero data leakage while locked)
   aria2Controller.onTelemetry((snapshot) => {
-    if (mainWindow && !mainWindow.isDestroyed()) {
+    if (mainWindow && !mainWindow.isDestroyed() && !securityService.isLocked()) {
       mainWindow.webContents.send('telemetry:update', snapshot);
     }
   });
@@ -262,13 +421,17 @@ app.on('before-quit', async (event) => {
   if (!isQuitting) {
     event.preventDefault();
     isQuitting = true;
+    securityService?.stopTimers();
     await aria2Controller.shutdown();
+    securityService?.flushVaultOnClose();
     app.quit();
   }
 });
 
 app.on('will-quit', () => {
-  appStore.save();
+  if (!securityService?.isLocked()) {
+    appStore.save();
+  }
 });
 
 app.on('window-all-closed', () => {

@@ -35,10 +35,15 @@
   }
 
   /* Crisp Persian / RTL script rendering without Latin tracking distortion */
-  .font-persian {
-    font-family: 'Vazirmatn', 'Noto Sans Arabic', 'Tahoma', sans-serif;
+  .font-persian,
+  html.rtl-ui,
+  html.rtl-ui body {
+    font-family: 'Vazirmatn', 'Noto Sans Arabic', 'Inter', 'Tahoma', sans-serif;
     letter-spacing: 0 !important;
     font-feature-settings: normal;
+  }
+
+  .font-persian {
     line-height: 1.65;
   }
 

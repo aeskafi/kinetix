@@ -17,14 +17,25 @@ import {
   Sun,
   Moon,
   Star,
+  Database,
+  Lock,
 } from 'lucide-react';
-import type { AppSettings, DownloadTaskItem } from '../types/ipc';
+import { useI18n } from '../i18n';
+import type {
+  AppSettings,
+  DownloadTaskItem,
+  RepositorySummary,
+  SecurityStatus,
+  UiLanguage,
+} from '../types/ipc';
 
 interface TopToolbarProps {
   activeView: 'downloads' | 'search';
   onViewChange: (view: 'downloads' | 'search') => void;
   selectedTask: DownloadTaskItem | null;
   settings: AppSettings;
+  securityStatus: SecurityStatus | null;
+  repoSummary: RepositorySummary | null;
   resolvedTheme: 'dark' | 'light';
   globalDownloadSpeed: number;
   globalUploadSpeed: number;
@@ -32,9 +43,12 @@ interface TopToolbarProps {
   activeCount: number;
   totalTaskCount: number;
   onOpenAddModal: () => void;
-  onOpenSettingsModal: () => void;
+  onOpenRepoModal: () => void;
+  onOpenSettingsModal: (tab?: 'general' | 'security') => void;
   onOpenAboutModal: () => void;
   onToggleTheme: () => void;
+  onChangeLanguage: (lang: UiLanguage) => void;
+  onLockNow: () => void;
   onResumeSelected: () => void;
   onPauseSelected: () => void;
   onResumeAll: () => void;
@@ -58,6 +72,8 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
   onViewChange,
   selectedTask,
   settings,
+  securityStatus,
+  repoSummary,
   resolvedTheme,
   globalDownloadSpeed,
   globalUploadSpeed,
@@ -65,9 +81,12 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
   activeCount,
   totalTaskCount,
   onOpenAddModal,
+  onOpenRepoModal,
   onOpenSettingsModal,
   onOpenAboutModal,
   onToggleTheme,
+  onChangeLanguage,
+  onLockNow,
   onResumeSelected,
   onPauseSelected,
   onResumeAll,
@@ -77,6 +96,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
   onToggleSpeedLimiter,
   onToggleSubtitleLang,
 }) => {
+  const { t, lang } = useI18n();
   const hasFa = settings.preferredSubtitleLanguages.includes('fa');
   const hasEn = settings.preferredSubtitleLanguages.includes('en');
 
@@ -129,13 +149,13 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
             title="Discover Movies, Series & Direct Links (Ctrl+K)"
           >
             <Search className="w-3.5 h-3.5" />
-            <span>Discover</span>
+            <span>{t('toolbar.discover')}</span>
             <span
               className={`hidden xl:inline font-normal ${
                 activeView === 'search' ? 'text-white/85' : 'opacity-80'
               }`}
             >
-              & Search
+              {t('toolbar.discoverSub')}
             </span>
           </button>
 
@@ -149,7 +169,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
             title="View Active & Completed Transfers (Ctrl+D)"
           >
             <Download className="w-3.5 h-3.5" />
-            <span>Queue</span>
+            <span>{t('toolbar.queue')}</span>
             <span
               className={`ml-0.5 px-1.5 py-0.2 rounded-full text-[10px] font-mono tabular-nums ${
                 activeCount > 0
@@ -161,6 +181,26 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
             </span>
           </button>
         </nav>
+
+        {/* Source & Seed Repository Manager Button */}
+        <button
+          type="button"
+          onClick={onOpenRepoModal}
+          className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition ${
+            repoSummary?.isEmpty
+              ? 'bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border-amber-500/45 animate-pulse'
+              : 'bg-[#141a28] hover:bg-[#1c2538] text-slate-200 border-[#1f293d]'
+          }`}
+          title="Manage BitTorrent Trackers, Indexers & Media Repositories (Import / Export)"
+        >
+          <Database className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+          <span className="hidden md:inline">{t('toolbar.repositories')}</span>
+          {repoSummary && (
+            <span className="px-1.5 py-0.2 rounded-md text-[10px] font-mono tabular-nums bg-[#090c12] text-slate-300 border border-[#1f293d]">
+              {repoSummary.enabledTrackers}T • {repoSummary.enabledProviders}P
+            </span>
+          )}
+        </button>
       </div>
 
       {/* Center: High-Density IDM Action Toolbar */}
@@ -310,6 +350,54 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
           </span>
         </div>
 
+        {/* Language Quick Switcher (EN / FA / TR) */}
+        <div
+          className="hidden lg:flex items-center bg-[#090c12] p-0.5 rounded-lg border border-[#1f293d] text-[10px] font-mono"
+          title="Switch UI Language (English / فارسی / Türkçe)"
+        >
+          {(
+            [
+              { code: 'en', label: 'EN' },
+              { code: 'fa', label: 'فا' },
+              { code: 'tr', label: 'TR' },
+            ] as Array<{ code: UiLanguage; label: string }>
+          ).map((item) => (
+            <button
+              key={item.code}
+              type="button"
+              onClick={() => onChangeLanguage(item.code)}
+              className={`px-1.5 py-0.5 rounded font-bold transition ${
+                lang === item.code
+                  ? 'bg-blue-600 text-white'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+
+        {/* Instant Lock Button (if App Lock enabled) or Quick Security Setup */}
+        <button
+          type="button"
+          onClick={() =>
+            securityStatus?.enabled ? onLockNow() : onOpenSettingsModal('security')
+          }
+          className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition ${
+            securityStatus?.enabled
+              ? 'bg-emerald-600/20 hover:bg-emerald-600/35 text-emerald-300 border-emerald-500/40'
+              : 'bg-[#141a28] hover:bg-[#1c2538] text-slate-300 border-[#1f293d]'
+          }`}
+          title={
+            securityStatus?.enabled
+              ? 'Lock Kinetix Now (Ctrl+L)'
+              : 'Configure App Lock, Biometrics & Encrypted Vault'
+          }
+        >
+          <Lock className="w-3.5 h-3.5 shrink-0" />
+          <span className="hidden 2xl:inline">{t('toolbar.lockNow')}</span>
+        </button>
+
         {/* Theme Mode Switcher (Dark / Light) */}
         <button
           type="button"
@@ -322,12 +410,12 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
           {resolvedTheme === 'dark' ? (
             <>
               <Sun className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-              <span className="hidden xl:inline">Light</span>
+              <span className="hidden xl:inline">{t('toolbar.light')}</span>
             </>
           ) : (
             <>
               <Moon className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
-              <span className="hidden xl:inline">Dark</span>
+              <span className="hidden xl:inline">{t('toolbar.dark')}</span>
             </>
           )}
         </button>
@@ -339,11 +427,11 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
           title="About Arham Eskafi (arham.dev) & Rate Kinetix (me@arham.dev)"
         >
           <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400 shrink-0" />
-          <span className="hidden 2xl:inline">Rate</span>
+          <span className="hidden 2xl:inline">{t('toolbar.rate')}</span>
         </button>
 
         <button
-          onClick={onOpenSettingsModal}
+          onClick={() => onOpenSettingsModal('general')}
           className="p-1.5 lg:p-2 rounded-lg bg-[#141a28] hover:bg-[#1c2538] text-slate-300 hover:text-white border border-[#1f293d] transition"
           title="Engine Settings & Pro Integrations (Ctrl+,)"
         >
