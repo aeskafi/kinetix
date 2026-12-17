@@ -2,8 +2,28 @@
   "name": "kinetix",
   "version": "1.0.0",
   "description": "IDM-style Cross-Platform Media Search, Download & Auto-Subtitle Manager",
+  "license": "MIT",
   "author": "Arham Eskafi <me@arham.dev> (https://arham.dev)",
   "homepage": "https://arham.dev",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/aeskafi/kinetix.git"
+  },
+  "bugs": {
+    "url": "https://github.com/aeskafi/kinetix/issues"
+  },
+  "keywords": [
+    "electron",
+    "aria2",
+    "download-manager",
+    "idm",
+    "bittorrent",
+    "subtitles",
+    "persian",
+    "rtl",
+    "open-source",
+    "encrypted-vault"
+  ],
   "main": "dist-electron/main.js",
   "scripts": {
     "dev": "vite",

@@ -8,9 +8,19 @@
 
 **IDM-inspired high-density desktop manager for Linux, Windows, and macOS — powered by an embedded `aria2c` engine, modular Import/Export Repositories, Trailer & Trial Previews, and Jibam-grade App Lock + AES-256-GCM Local Vault.**
 
+[![CI](https://github.com/aeskafi/kinetix/actions/workflows/ci.yml/badge.svg)](https://github.com/aeskafi/kinetix/actions/workflows/ci.yml)
+[![Release](https://github.com/aeskafi/kinetix/actions/workflows/build-release.yml/badge.svg)](https://github.com/aeskafi/kinetix/releases)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 *English • فارسی (RTL) • Türkçe*
 
 </div>
+
+---
+
+## Download & Installation
+
+Pre-built installers for **Linux** (`.AppImage`, `.deb`, `.tar.gz`), **Windows** (NSIS `.exe`, Portable `.zip`), and **macOS** (Apple Silicon `arm64` & Intel `x64` `.zip` / `.tar.gz`) are published on the [**GitHub Releases**](https://github.com/aeskafi/kinetix/releases) page along with `SHA256SUMS.txt` checksums.
 
 ---
 
@@ -104,6 +114,15 @@ npm run package:linux   # AppImage, .deb, .tar.gz
 npm run package:win     # NSIS .exe, portable .zip
 npm run package:mac     # Apple Silicon arm64 & Intel x64
 ```
+
+---
+
+## Contributing, Security & Disclaimer
+
+- **Contributing:** Pull requests, translations, and Open-Source/FOSS repository packs are welcome! See [CONTRIBUTING.md](CONTRIBUTING.md).
+- **Security:** Found a security issue? Please review [SECURITY.md](SECURITY.md) and report privately to [me@arham.dev](mailto:me@arham.dev).
+- **Disclaimer:** Kinetix is a general-purpose, open-source download acceleration and media organization client. It ships without hardcoded torrent files or copyrighted media. Users are solely responsible for ensuring that any repositories, trackers, or downloads they import comply with applicable local laws and licenses (e.g., Creative Commons, Public Domain, Open-Source software ISOs, or personal media).
+- **License:** Released under the [MIT License](LICENSE).
 
 ---
 

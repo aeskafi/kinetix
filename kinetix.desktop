@@ -1,20 +1,16 @@
 [Desktop Entry]
 Categories=Network;FileTransfer;AudioVideo;Video;
-Comment[en_US]=Build latest version and launch Kinetix Media Search, Download & Auto-Subtitle Manager
-Comment=Build latest version and launch Kinetix Media Search, Download & Auto-Subtitle Manager
-Exec=/home/deck/Projects/multi-platform/kinetix/scripts/launch-deck.sh
+Comment[en_US]=Cross-Platform Media Discovery, 16-Split Download Accelerator & Auto-Subtitle Manager
+Comment=Cross-Platform Media Discovery, 16-Split Download Accelerator & Auto-Subtitle Manager
+Exec=kinetix %U
 GenericName[en_US]=IDM Media Search, Download & Auto-Subtitle Manager
 GenericName=IDM Media Search, Download & Auto-Subtitle Manager
-Icon=/home/deck/Projects/multi-platform/kinetix/resources/icon.png
+Icon=kinetix
 MimeType=x-scheme-handler/magnet;application/x-bittorrent;
 Name[en_US]=Kinetix
 Name=Kinetix
-Path=/home/deck/Projects/multi-platform/kinetix
 StartupNotify=true
 StartupWMClass=kinetix
 Terminal=false
-TerminalOptions=
 Type=Application
 Version=1.0
-X-KDE-SubstituteUID=false
-X-KDE-Username=
