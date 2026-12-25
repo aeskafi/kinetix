@@ -11,6 +11,7 @@ import {
   Monitor,
   ShieldCheck,
   Languages,
+  FolderOpen,
 } from 'lucide-react';
 import type { AppSettings, SecurityStatus, ThemeMode, UiLanguage } from '../types/ipc';
 import { SecuritySettingsPanel } from './SecuritySettingsPanel';
@@ -230,12 +231,27 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <label className="block text-slate-300 font-medium mb-1">
                 Default Download Directory
               </label>
-              <input
-                type="text"
-                value={form.downloadDir}
-                onChange={(e) => setForm({ ...form, downloadDir: e.target.value })}
-                className="w-full px-3 py-2 bg-[#111621] border border-[#222b3d] rounded-lg text-slate-100 font-mono text-xs outline-none"
-              />
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  value={form.downloadDir}
+                  onChange={(e) => setForm({ ...form, downloadDir: e.target.value })}
+                  className="flex-1 px-3 py-2 bg-[#111621] border border-[#222b3d] rounded-lg text-slate-100 font-mono text-xs outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const picked = await window.kinetix.selectFolder(form.downloadDir);
+                    if (picked) {
+                      setForm({ ...form, downloadDir: picked });
+                    }
+                  }}
+                  className="px-3 py-2 rounded-lg bg-[#161e2e] hover:bg-[#1f293d] text-slate-200 border border-[#25324a] text-xs font-medium inline-flex items-center gap-1.5 shrink-0 transition"
+                >
+                  <FolderOpen className="w-3.5 h-3.5 text-blue-400" />
+                  <span>Browse</span>
+                </button>
+              </div>
             </div>
 
             <div className="grid grid-cols-3 gap-3">

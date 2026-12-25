@@ -67,6 +67,8 @@ const kinetixApi: KinetixElectronAPI = {
     ipcRenderer.invoke('settings:update', partial),
   openFolder: (filePathOrDir?: string) =>
     ipcRenderer.invoke('system:openFolder', filePathOrDir),
+  selectFolder: (defaultPath?: string) =>
+    ipcRenderer.invoke('system:selectFolder', defaultPath),
   openExternal: (url: string) =>
     ipcRenderer.invoke('system:openExternal', url),
 

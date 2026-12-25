@@ -21,6 +21,29 @@ const SECRET_FIELDS: Array<keyof AppSettings> = [
   'prowlarrApiKey',
 ];
 
+function expandHomeDir(rawPath: string): string {
+  const trimmed = (rawPath || '').trim();
+  if (!trimmed) return '';
+  if (trimmed === '~') return os.homedir();
+  if (trimmed.startsWith('~/') || trimmed.startsWith('~\\')) {
+    return path.join(os.homedir(), trimmed.slice(2));
+  }
+  return trimmed;
+}
+
+function tryEnsureWritableDir(dirPath: string): boolean {
+  if (!dirPath) return false;
+  try {
+    if (!fs.existsSync(dirPath)) {
+      fs.mkdirSync(dirPath, { recursive: true });
+    }
+    fs.accessSync(dirPath, fs.constants.W_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export class AppStore {
   private userDataDir: string;
   private storePath: string;
@@ -65,14 +88,9 @@ export class AppStore {
       fs.writeFileSync(this.sessionFilePath, '', 'utf-8');
     }
 
-    const defaultDownloadDir = path.join(os.homedir(), 'Downloads', 'Kinetix');
-    if (!fs.existsSync(defaultDownloadDir)) {
-      try {
-        fs.mkdirSync(defaultDownloadDir, { recursive: true });
-      } catch {
-        // fallback handled
-      }
-    }
+    const defaultDownloadDir = this.resolveWritableDownloadDir(
+      path.join(os.homedir(), 'Downloads', 'Kinetix')
+    );
 
     const defaultSettings: AppSettings = {
       theme: 'dark',
@@ -114,6 +132,36 @@ export class AppStore {
     return this.storePath;
   }
 
+  public resolveWritableDownloadDir(preferredDir?: string): string {
+    const candidates = [
+      expandHomeDir(preferredDir || ''),
+      path.join(os.homedir(), 'Downloads', 'Kinetix'),
+      path.join(os.homedir(), 'Downloads'),
+      os.homedir(),
+      path.join(os.tmpdir(), 'Kinetix'),
+    ].filter(Boolean);
+
+    for (const candidate of candidates) {
+      if (tryEnsureWritableDir(candidate)) {
+        return candidate;
+      }
+    }
+    return path.join(os.tmpdir(), 'Kinetix');
+  }
+
+  public ensureWritableDownloadDir(preferredDir?: string): string {
+    const target = preferredDir || this.data.settings.downloadDir;
+    const resolved = this.resolveWritableDownloadDir(target);
+    if (
+      resolved !== this.data.settings.downloadDir &&
+      (!preferredDir || preferredDir === this.data.settings.downloadDir)
+    ) {
+      this.data.settings.downloadDir = resolved;
+      this.save();
+    }
+    return resolved;
+  }
+
   public load(): void {
     try {
       if (fs.existsSync(this.storePath)) {
@@ -129,6 +177,8 @@ export class AppStore {
               }
             }
           }
+          // Automatically repair unwritable/stale paths (e.g. copied from another user/OS like /home/deck/...)
+          merged.downloadDir = this.resolveWritableDownloadDir(merged.downloadDir);
           this.data.settings = merged;
         }
         if (parsed.tasks) {
@@ -175,10 +225,14 @@ export class AppStore {
   }
 
   public updateSettings(partial: Partial<AppSettings>): AppSettings {
-    this.data.settings = {
+    const next: AppSettings = {
       ...this.data.settings,
       ...partial,
     };
+    if (partial.downloadDir !== undefined) {
+      next.downloadDir = this.resolveWritableDownloadDir(partial.downloadDir);
+    }
+    this.data.settings = next;
     this.save();
     return this.getSettings();
   }

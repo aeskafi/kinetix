@@ -334,6 +334,17 @@ function registerIpcHandlers(): void {
     return updated;
   });
 
+  handleUnlocked('system:selectFolder', async (defaultPath?: string) => {
+    const startPath = appStore.ensureWritableDownloadDir(defaultPath);
+    const picked = await dialog.showOpenDialog({
+      title: 'Select Download Directory',
+      defaultPath: startPath,
+      properties: ['openDirectory', 'createDirectory'],
+    });
+    if (picked.canceled || picked.filePaths.length === 0) return null;
+    return picked.filePaths[0];
+  });
+
   handleUnlocked('system:openFolder', async (filePathOrDir?: string) => {
     const target = filePathOrDir || appStore.getSettings().downloadDir;
     try {

@@ -515,10 +515,7 @@ export class Aria2Controller {
     }
 
     const settings = appStore.getSettings();
-    const targetDir = payload.targetDir || settings.downloadDir;
-    if (!fs.existsSync(targetDir)) {
-      fs.mkdirSync(targetDir, { recursive: true });
-    }
+    const targetDir = appStore.ensureWritableDownloadDir(payload.targetDir || settings.downloadDir);
 
     const isMagnet = input.startsWith('magnet:?');
     const isTorrentUrl = /^https?:\/\/.+\.torrent(\?.*)?$/i.test(input) || input.includes('/torrent/download/');

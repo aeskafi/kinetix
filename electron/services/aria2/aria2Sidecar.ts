@@ -247,12 +247,10 @@ export class Aria2Sidecar {
     const settings = appStore.getSettings();
     const sessionFile = appStore.getSessionFilePath();
 
-    // Ensure download dir and session file always exist before spawning aria2c
-    // (aria2c exits immediately if --input-file does not exist)
+    // Ensure download dir (falling back to a writable directory if needed) and session file exist
+    // before spawning aria2c (aria2c exits immediately if --input-file does not exist)
+    const downloadDir = appStore.ensureWritableDownloadDir(settings.downloadDir);
     try {
-      if (settings.downloadDir && !fs.existsSync(settings.downloadDir)) {
-        fs.mkdirSync(settings.downloadDir, { recursive: true });
-      }
       const sessionDir = path.dirname(sessionFile);
       if (!fs.existsSync(sessionDir)) {
         fs.mkdirSync(sessionDir, { recursive: true });
@@ -261,7 +259,7 @@ export class Aria2Sidecar {
         fs.writeFileSync(sessionFile, '', 'utf-8');
       }
     } catch (fsErr: any) {
-      this.lastError = `Failed to prepare download/session directory: ${fsErr?.message || fsErr}`;
+      this.lastError = `Failed to prepare session directory: ${fsErr?.message || fsErr}`;
       console.warn('[aria2c]', this.lastError);
     }
 
@@ -280,7 +278,7 @@ export class Aria2Sidecar {
       `--max-connection-per-server=${maxConn}`,
       `--split=${splitSegs}`,
       '--min-split-size=1M',
-      `--dir=${settings.downloadDir}`,
+      `--dir=${downloadDir}`,
       `--save-session=${sessionFile}`,
       `--input-file=${sessionFile}`,
       '--save-session-interval=15',

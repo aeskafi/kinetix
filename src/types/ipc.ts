@@ -436,6 +436,7 @@ export interface KinetixElectronAPI {
   getSettings: () => Promise<AppSettings>;
   updateSettings: (partial: Partial<AppSettings>) => Promise<AppSettings>;
   openFolder: (filePathOrDir?: string) => Promise<boolean>;
+  selectFolder: (defaultPath?: string) => Promise<string | null>;
   openExternal: (url: string) => Promise<boolean>;
 
   // Dynamic Repository Manager (Trackers, Providers, Catalogs, Import/Export)
