@@ -400,11 +400,12 @@ export const App: React.FC = () => {
         () => setActiveView('downloads')
       );
     } catch (err: any) {
-      pushToast(
-        'Failed to start download',
-        err?.message || 'Check aria2c RPC or network connection',
-        'error'
+      const rawMsg = String(err?.message || 'Check aria2c RPC or network connection');
+      const cleanMsg = rawMsg.replace(
+        /^Error invoking remote method '[^']+':\s*(Error:\s*)?/i,
+        ''
       );
+      pushToast('Failed to start download', cleanMsg, 'error');
     }
   };
 

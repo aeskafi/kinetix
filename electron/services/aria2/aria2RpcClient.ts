@@ -132,44 +132,71 @@ export class Aria2Controller {
   }
 
   public async callRpc<T = any>(method: string, params: any[] = []): Promise<T | null> {
+    try {
+      return await this.callRpcStrict<T>(method, params);
+    } catch (err: any) {
+      console.warn(`[aria2Rpc] ${method} error:`, err?.message || err);
+      return null;
+    }
+  }
+
+  public async callRpcStrict<T = any>(method: string, params: any[] = []): Promise<T> {
     const tokenParam = `token:${aria2Sidecar.getRpcSecret()}`;
     const fullParams = [tokenParam, ...params];
     const id = crypto.randomUUID();
 
     if (this.ws && this.wsConnected && this.ws.readyState === WebSocket.OPEN) {
-      return new Promise<T | null>((resolve) => {
-        const timer = setTimeout(() => {
-          this.pendingCalls.delete(id);
-          resolve(null);
-        }, 3000);
+      try {
+        return await new Promise<T>((resolve, reject) => {
+          const timer = setTimeout(() => {
+            this.pendingCalls.delete(id);
+            reject(new Error(`WS_TIMEOUT:${method}`));
+          }, 4000);
 
-        this.pendingCalls.set(id, {
-          resolve: (res) => {
+          this.pendingCalls.set(id, {
+            resolve: (res) => {
+              clearTimeout(timer);
+              resolve(res as T);
+            },
+            reject: (err) => {
+              clearTimeout(timer);
+              reject(err);
+            },
+          });
+
+          try {
+            this.ws!.send(
+              JSON.stringify({
+                jsonrpc: '2.0',
+                id,
+                method,
+                params: fullParams,
+              })
+            );
+          } catch (sendErr) {
             clearTimeout(timer);
-            resolve(res as T);
-          },
-          reject: () => {
-            clearTimeout(timer);
-            resolve(null);
-          },
+            this.pendingCalls.delete(id);
+            reject(sendErr instanceof Error ? sendErr : new Error(String(sendErr)));
+          }
         });
-
-        this.ws!.send(
-          JSON.stringify({
-            jsonrpc: '2.0',
-            id,
-            method,
-            params: fullParams,
-          })
-        );
-      });
+      } catch (wsErr: any) {
+        // Only fall back to HTTP if the WebSocket transport failed/timed out.
+        // Real aria2 RPC errors should propagate immediately.
+        const msg = String(wsErr?.message || '');
+        if (!msg.startsWith('WS_TIMEOUT:') && !/not open|closed/i.test(msg)) {
+          throw wsErr;
+        }
+      }
     }
 
     // Direct HTTP JSON-RPC call to local aria2c daemon
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 6000);
     try {
       const res = await fetch(aria2Sidecar.getHttpRpcUrl(), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
         body: JSON.stringify({
           jsonrpc: '2.0',
           id,
@@ -177,15 +204,27 @@ export class Aria2Controller {
           params: fullParams,
         }),
       });
-      if (!res.ok) return null;
-      const json = (await res.json()) as any;
-      if (json.error) {
-        console.warn(`[aria2Rpc] ${method} error:`, json.error.message);
-        return null;
+      const json = (await res.json().catch(() => ({}))) as any;
+      if (json?.error) {
+        throw new Error(json.error.message || `Aria2 RPC error (${json.error.code})`);
       }
-      return (json.result as T) ?? null;
-    } catch {
-      return null;
+      if (!res.ok) {
+        throw new Error(`Aria2 HTTP RPC returned status ${res.status}`);
+      }
+      return json.result as T;
+    } catch (err: any) {
+      const detail = aria2Sidecar.getLastError();
+      const baseMsg = err?.message || String(err);
+      if (/fetch failed|ECONNREFUSED|aborted/i.test(baseMsg)) {
+        throw new Error(
+          `Could not connect to embedded aria2c RPC engine on port ${aria2Sidecar.getRpcPort()}${
+            detail ? ` (${detail})` : ''
+          }`
+        );
+      }
+      throw err instanceof Error ? err : new Error(baseMsg);
+    } finally {
+      clearTimeout(timer);
     }
   }
 
@@ -464,24 +503,37 @@ export class Aria2Controller {
   }
 
   public async addDownload(payload: AddDownloadPayload): Promise<DownloadTaskItem> {
+    const input = (payload.urlOrMagnet || '').trim();
+    if (!input) {
+      throw new Error('Download URL or Magnet link is empty.');
+    }
+
+    // Automatically recover/restart the embedded aria2c sidecar if it exited or wasn't ready
+    await aria2Sidecar.ensureRunning();
+    if (!this.wsConnected) {
+      void this.connectWebSocket();
+    }
+
     const settings = appStore.getSettings();
     const targetDir = payload.targetDir || settings.downloadDir;
     if (!fs.existsSync(targetDir)) {
       fs.mkdirSync(targetDir, { recursive: true });
     }
 
-    const input = payload.urlOrMagnet.trim();
     const isMagnet = input.startsWith('magnet:?');
     const isTorrentUrl = /^https?:\/\/.+\.torrent(\?.*)?$/i.test(input) || input.includes('/torrent/download/');
     const isLocalTorrent = !input.startsWith('http') && !isMagnet && input.toLowerCase().endsWith('.torrent');
     const isTorrent = isMagnet || isTorrentUrl || isLocalTorrent;
 
-    const rawTitle =
+    const rawTitle = (
       payload.fileName ||
       payload.releaseTitle ||
-      this.extractNameFromUrlOrMagnet(input);
+      this.extractNameFromUrlOrMagnet(input)
+    )
+      .replace(/[<>:"/\\|?*\x00-\x1f]/g, '.')
+      .trim();
 
-    const fileName = /\.(mkv|mp4|avi|zip|iso)$/i.test(rawTitle)
+    const fileName = /\.(mkv|mp4|webm|avi|mov|m4v|zip|tar\.gz|iso|img|mp3|flac)$/i.test(rawTitle)
       ? rawTitle
       : `${rawTitle.replace(/\s+/g, '.')}.mkv`;
 
@@ -493,7 +545,7 @@ export class Aria2Controller {
 
     if (isLocalTorrent && fs.existsSync(input)) {
       const torrentBase64 = fs.readFileSync(input).toString('base64');
-      rpcGid = await this.callRpc<string>('aria2.addTorrent', [
+      rpcGid = await this.callRpcStrict<string>('aria2.addTorrent', [
         torrentBase64,
         [],
         {
@@ -511,7 +563,7 @@ export class Aria2Controller {
         });
         if (res.ok) {
           const buf = Buffer.from(await res.arrayBuffer());
-          rpcGid = await this.callRpc<string>('aria2.addTorrent', [
+          rpcGid = await this.callRpcStrict<string>('aria2.addTorrent', [
             buf.toString('base64'),
             [],
             {
@@ -527,10 +579,12 @@ export class Aria2Controller {
     }
 
     if (!rpcGid) {
+      const maxConn = Math.min(16, Math.max(1, Number(settings.maxConnectionsPerServer) || 16));
+      const splitSegs = Math.min(32, Math.max(1, Number(settings.splitSegments) || 16));
       const options: Record<string, string> = {
         dir: targetDir,
-        'max-connection-per-server': String(settings.maxConnectionsPerServer || 16),
-        split: String(settings.splitSegments || 16),
+        'max-connection-per-server': String(maxConn),
+        split: String(splitSegs),
       };
 
       if (isTorrent) {
@@ -545,11 +599,16 @@ export class Aria2Controller {
         options.out = fileName;
       }
 
-      rpcGid = await this.callRpc<string>('aria2.addUri', [[input], options]);
+      rpcGid = await this.callRpcStrict<string>('aria2.addUri', [[input], options]);
     }
 
     if (!rpcGid) {
-      throw new Error('Could not connect to embedded aria2c RPC engine on port ' + aria2Sidecar.getRpcPort());
+      const detail = aria2Sidecar.getLastError();
+      throw new Error(
+        `Could not connect to embedded aria2c RPC engine on port ${aria2Sidecar.getRpcPort()}${
+          detail ? ` (${detail})` : ''
+        }`
+      );
     }
 
     const gid = rpcGid;

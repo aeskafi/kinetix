@@ -8,16 +8,66 @@ import { appStore } from '../store/appStore';
 import { repositoryService } from '../repository/repositoryService';
 
 export function getActiveTrackers(): string[] {
-  return repositoryService.getEnabledTrackers();
+  return Array.from(
+    new Set(
+      repositoryService
+        .getEnabledTrackers()
+        .map((t) => t.trim())
+        .filter((t) => /^(udp|http|https|ws|wss):\/\/[^\s,]+$/i.test(t))
+    )
+  ).slice(0, 40);
 }
 
 export class Aria2Sidecar {
   private child: ChildProcess | null = null;
   private rpcPort = 6800;
   private readonly rpcSecret: string;
+  private lastError: string | null = null;
+  private startPromise: Promise<void> | null = null;
 
   constructor() {
     this.rpcSecret = crypto.randomBytes(16).toString('hex');
+  }
+
+  public isRunning(): boolean {
+    return this.child !== null && this.child.exitCode === null && !this.child.killed;
+  }
+
+  public getLastError(): string | null {
+    return this.lastError;
+  }
+
+  public async ensureRunning(): Promise<void> {
+    if (this.isRunning() && (await this.isRpcHealthy())) {
+      return;
+    }
+    if (this.child) {
+      await this.stop();
+    }
+    await this.start();
+  }
+
+  public async isRpcHealthy(timeoutMs = 1500): Promise<boolean> {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const res = await fetch(this.getHttpRpcUrl(), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: 'health',
+          method: 'aria2.getVersion',
+          params: [`token:${this.rpcSecret}`],
+        }),
+      });
+      return res.ok;
+    } catch {
+      return false;
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   public getRpcPort(): number {
@@ -182,11 +232,42 @@ export class Aria2Sidecar {
 
   public async start(): Promise<void> {
     if (this.child) return;
+    if (this.startPromise) return this.startPromise;
 
+    this.startPromise = this.doStart().finally(() => {
+      this.startPromise = null;
+    });
+    return this.startPromise;
+  }
+
+  private async doStart(): Promise<void> {
+    this.lastError = null;
     this.rpcPort = await this.resolveAvailablePort(6800);
     const { command: binaryPath, isNodeShim } = this.resolveBinaryPath();
     const settings = appStore.getSettings();
     const sessionFile = appStore.getSessionFilePath();
+
+    // Ensure download dir and session file always exist before spawning aria2c
+    // (aria2c exits immediately if --input-file does not exist)
+    try {
+      if (settings.downloadDir && !fs.existsSync(settings.downloadDir)) {
+        fs.mkdirSync(settings.downloadDir, { recursive: true });
+      }
+      const sessionDir = path.dirname(sessionFile);
+      if (!fs.existsSync(sessionDir)) {
+        fs.mkdirSync(sessionDir, { recursive: true });
+      }
+      if (!fs.existsSync(sessionFile)) {
+        fs.writeFileSync(sessionFile, '', 'utf-8');
+      }
+    } catch (fsErr: any) {
+      this.lastError = `Failed to prepare download/session directory: ${fsErr?.message || fsErr}`;
+      console.warn('[aria2c]', this.lastError);
+    }
+
+    const maxConn = Math.min(16, Math.max(1, Number(settings.maxConnectionsPerServer) || 16));
+    const splitSegs = Math.min(32, Math.max(1, Number(settings.splitSegments) || 16));
+    const activeTrackers = getActiveTrackers();
 
     const args = [
       '--enable-rpc=true',
@@ -196,8 +277,8 @@ export class Aria2Sidecar {
       '--disable-ipv6=true',
       `--stop-with-process=${process.pid}`,
       '--continue=true',
-      `--max-connection-per-server=${settings.maxConnectionsPerServer || 16}`,
-      `--split=${settings.splitSegments || 16}`,
+      `--max-connection-per-server=${maxConn}`,
+      `--split=${splitSegs}`,
       '--min-split-size=1M',
       `--dir=${settings.downloadDir}`,
       `--save-session=${sessionFile}`,
@@ -213,8 +294,8 @@ export class Aria2Sidecar {
       '--bt-save-metadata=false',
       '--bt-remove-unselected-file=true',
       '--check-certificate=false',
-      ...(getActiveTrackers().length > 0
-        ? [`--bt-tracker=${getActiveTrackers().join(',')}`]
+      ...(activeTrackers.length > 0
+        ? [`--bt-tracker=${activeTrackers.join(',')}`]
         : []),
       '--console-log-level=warn',
     ];
@@ -242,22 +323,32 @@ export class Aria2Sidecar {
       this.child.stderr?.on('data', (chunk: Buffer) => {
         const msg = chunk.toString().trim();
         if (msg) {
+          this.lastError = msg.split(/\r?\n/)[0];
           console.warn(`[aria2c:err] ${msg}`);
         }
       });
 
       this.child.on('exit', (code, signal) => {
+        if (code && code !== 0) {
+          this.lastError =
+            this.lastError || `aria2c exited with code ${code}${signal ? ` (${signal})` : ''}`;
+        }
         console.log(`[aria2c] Sidecar exited (code=${code}, signal=${signal})`);
         this.child = null;
       });
 
       this.child.on('error', (err) => {
+        this.lastError = err.message;
         console.warn('[aria2c] Sidecar spawn warning:', err.message);
         this.child = null;
       });
 
-      await this.waitForRpcReady(5000);
-    } catch (err) {
+      const ready = await this.waitForRpcReady(5000);
+      if (!ready && !this.lastError) {
+        this.lastError = `Timed out waiting for aria2c RPC on port ${this.rpcPort} (binary: ${binaryPath})`;
+      }
+    } catch (err: any) {
+      this.lastError = err?.message || String(err);
       console.warn('[aria2c] Could not spawn sidecar process:', err);
     }
   }

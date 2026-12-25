@@ -118,7 +118,8 @@ export const AddUrlModal: React.FC<AddUrlModalProps> = ({
       });
       onClose();
     } catch (err: any) {
-      setError(err?.message || 'Failed to add download');
+      const rawMsg = String(err?.message || 'Failed to add download');
+      setError(rawMsg.replace(/^Error invoking remote method '[^']+':\s*(Error:\s*)?/i, ''));
     } finally {
       setSubmitting(false);
     }
