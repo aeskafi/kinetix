@@ -81,6 +81,12 @@ Open **Repos → Import & Export** to export your customized trackers, providers
 - **Release-Sync Auto-Subtitles:** Scores subtitle candidates by Release Group (+45), Source (+35), and Resolution (+20), converts legacy `windows-1256` Persian encodings to **UTF-8 with BOM**, and saves side-by-side `.fa.srt` / `.en.srt` next to the video.
 - **Multi-Language UI & Typography:** Switch live between **English**, **فارسی (RTL with bundled Vazirmatn fontconfig rules)**, and **Türkçe**, with both Dark (IDM Pro) and Daylight Light modes (`Ctrl+Shift+L`).
 
+### 5. Anime Hub (`ani-cli` Inspired — `electron/services/anime/`)
+- **Live Anime Catalog & Search:** Browse **Trending**, **Airing Now**, **Most Popular**, **Top Rated**, **Anime Movies**, and genre-filtered search powered by **AniList GraphQL** (no API key required) with automatic **Jikan v4 (MyAnimeList)** fallback.
+- **Episode Browser & Live Stream Resolver:** Matches shows by AniList/MAL ID via **`miruro.cx`** (aligned with `pystardust/ani-cli v5.2.4`), supports **SUB / DUB** switching, quality selection (`best`, `1080p`, `720p`, `480p`, `360p`), HLS `.m3u8` master playlist expansion, and airing countdowns.
+- **Multi-Player & CLI Integration:** Auto-detects `ani-cli`, `mpv`, `vlc`, `ffplay`, `ffmpeg`, `yt-dlp`, and `curl`. Play episodes detached in **`mpv`** / **`vlc`** / **`ffplay`** (passing `Referer`, `Origin`, and subtitle flags), preview in-app with the built-in HTML5 player, launch/copy the exact `ani-cli` command, or install `ani-cli` in one click to `~/.local/bin/ani-cli` on Linux/macOS.
+- **Queue & Torrent Handoff + Watch History:** Send direct MP4 streams straight into the `aria2c` download queue, hand off to **Discover** to find high-bitrate MKV torrents with auto FA/EN subtitles, and track progress with the local **Continue Watching** shelf.
+
 ---
 
 ## Development & Testing
@@ -100,7 +106,7 @@ npm run dev
 # Run TypeScript typecheck
 npm run typecheck
 
-# Run unit tests (Security, Vault, Biometrics & Repository Import/Export)
+# Run unit tests (Anime/Miruro, Security, Vault, Biometrics & Repository Import/Export)
 npm test
 
 # Production build (React renderer + Electron main/preload)

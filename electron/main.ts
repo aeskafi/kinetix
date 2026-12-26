@@ -13,6 +13,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type {
   AddDownloadPayload,
+  AnimeCategory,
+  AnimeLaunchCliPayload,
+  AnimePlayExternalPayload,
+  AnimeResolvePayload,
   AppSettings,
   DiscoverCategory,
   LockMethod,
@@ -30,6 +34,7 @@ import { appStore } from './services/store/appStore';
 import { repositoryService } from './services/repository/repositoryService';
 import { aria2Controller } from './services/aria2/aria2RpcClient';
 import { searchService } from './services/search/searchService';
+import { animeService } from './services/anime/animeService';
 import { subtitleService } from './services/subtitles/subtitleService';
 import { realDebridResolver } from './services/debrid/realDebrid';
 import { createOsBiometricAdapter } from './services/security/biometrics';
@@ -305,6 +310,36 @@ function registerIpcHandlers(): void {
   handleUnlocked('subtitles:search', (payload: SubtitleSearchPayload) =>
     subtitleService.searchSubtitles(payload)
   );
+
+  // 4b. Anime Hub (ani-cli / AniList / Jikan / mpv integration)
+  handleUnlocked('anime:detectTools', () => animeService.detectTools(true));
+  handleUnlocked(
+    'anime:discover',
+    (category?: AnimeCategory, genre?: string, forceRefresh?: boolean) =>
+      animeService.discoverAnime(category || 'trending', genre, Boolean(forceRefresh))
+  );
+  handleUnlocked('anime:search', (query: string, genre?: string) =>
+    animeService.searchAnime(query, genre)
+  );
+  handleUnlocked(
+    'anime:getEpisodes',
+    (
+      title: string,
+      totalEpisodesHint?: number | null,
+      anilistId?: number,
+      malId?: number
+    ) => animeService.getEpisodes(title, totalEpisodesHint, anilistId, malId)
+  );
+  handleUnlocked('anime:resolveStreams', (payload: AnimeResolvePayload) =>
+    animeService.resolveEpisodeStreams(payload)
+  );
+  handleUnlocked('anime:playExternal', (payload: AnimePlayExternalPayload) =>
+    animeService.playExternal(payload)
+  );
+  handleUnlocked('anime:launchAniCli', (payload: AnimeLaunchCliPayload) =>
+    animeService.launchAniCli(payload)
+  );
+  handleUnlocked('anime:installAniCli', () => animeService.installAniCli());
   handleUnlocked('subtitles:download', async (payload: SubtitleDownloadPayload) => {
     const saved = await subtitleService.downloadAndSaveSideBySide(payload);
     if (payload.gid) {

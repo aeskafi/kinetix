@@ -19,6 +19,7 @@ export const fa = {
   toolbar: {
     discover: 'کشف',
     discoverSub: 'و جستجو',
+    anime: 'انیمه',
     queue: 'صف دانلود',
     repositories: 'مخازن',
     addUrl: 'افزودن لینک',

@@ -46,6 +46,7 @@ interface SearchDiscoveryViewProps {
   repoSummary: RepositorySummary | null;
   repoVersion: number;
   searchInputRef?: React.RefObject<HTMLInputElement>;
+  externalSearchRequest?: { query: string; nonce: number } | null;
   onStartDownload: (
     item: MediaSearchItem,
     release: MediaRelease,
@@ -92,6 +93,7 @@ export const SearchDiscoveryView: React.FC<SearchDiscoveryViewProps> = ({
   repoSummary,
   repoVersion,
   searchInputRef,
+  externalSearchRequest,
   onStartDownload,
   onOpenQueue,
   onOpenRepoModal,
@@ -201,6 +203,12 @@ export const SearchDiscoveryView: React.FC<SearchDiscoveryViewProps> = ({
   useEffect(() => {
     void loadDiscoverCategory(categoryTab, repoVersion > 0);
   }, [repoVersion]);
+
+  useEffect(() => {
+    if (!externalSearchRequest?.query) return;
+    setQuery(externalSearchRequest.query);
+    void performSearch(externalSearchRequest.query);
+  }, [externalSearchRequest?.nonce]);
 
   const handleQuickImportFile = async () => {
     setImportingDefault(true);

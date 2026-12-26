@@ -494,6 +494,142 @@ export interface KinetixElectronAPI {
   // Real-time listeners
   onTelemetryUpdate: (callback: (data: TelemetryBroadcast) => void) => () => void;
   onLockStateChanged: (callback: (locked: boolean) => void) => () => void;
+
+  // Anime Hub (ani-cli / AniList / Jikan / mpv integration)
+  anime: {
+    detectTools: () => Promise<AnimeToolInfo>;
+    discover: (
+      category?: AnimeCategory,
+      genre?: string,
+      forceRefresh?: boolean
+    ) => Promise<AnimeTitleItem[]>;
+    search: (query: string, genre?: string) => Promise<AnimeTitleItem[]>;
+    getEpisodes: (
+      title: string,
+      totalEpisodesHint?: number | null,
+      anilistId?: number,
+      malId?: number
+    ) => Promise<AnimeEpisodeListResult>;
+    resolveStreams: (payload: AnimeResolvePayload) => Promise<AnimeStreamResolveResult>;
+    playExternal: (payload: AnimePlayExternalPayload) => Promise<AnimeLaunchResult>;
+    launchAniCli: (payload: AnimeLaunchCliPayload) => Promise<AnimeLaunchResult>;
+    installAniCli: () => Promise<AnimeLaunchResult>;
+  };
+}
+
+// ============================================================================
+// Anime Hub Contracts (inspired by ani-cli & anime-cli)
+// ============================================================================
+
+export type AnimeAudioMode = 'sub' | 'dub';
+export type AnimeQuality = 'best' | '1080p' | '720p' | '480p' | '360p' | 'worst';
+export type AnimeCategory = 'trending' | 'popular' | 'airing' | 'top' | 'movies';
+export type AnimeExternalPlayer = 'mpv' | 'vlc' | 'ffplay';
+
+export interface AnimeToolInfo {
+  aniCli: boolean;
+  mpv: boolean;
+  vlc: boolean;
+  ffplay: boolean;
+  ffmpeg: boolean;
+  ytDlp: boolean;
+  curl: boolean;
+  platform: string;
+}
+
+export interface AnimeTitleItem {
+  id: string;
+  anilistId?: number;
+  malId?: number;
+  title: string;
+  nativeTitle?: string;
+  romajiTitle?: string;
+  year: number;
+  season?: string;
+  status: string;
+  format: string;
+  episodes?: number | null;
+  nextAiringEpisode?: { episode: number; airingAt: number } | null;
+  rating: number;
+  duration?: number;
+  genres: string[];
+  studios: string[];
+  synopsis: string;
+  posterUrl: string;
+  bannerUrl?: string;
+  trailerYoutubeId?: string;
+  source: 'AniList' | 'Jikan';
+}
+
+export interface AnimeEpisodeSource {
+  provider: string;
+  url: string;
+  quality: string;
+  type: 'mp4' | 'hls' | 'embed';
+  referer?: string;
+  origin?: string;
+  subtitleUrl?: string;
+  audio: AnimeAudioMode;
+}
+
+export interface AnimeEpisodeListResult {
+  showId: string;
+  showTitle: string;
+  availableSub: string[];
+  availableDub: string[];
+  source: 'Miruro' | 'AllAnime' | 'Generated';
+  note?: string;
+}
+
+export interface AnimeResolvePayload {
+  title: string;
+  showId?: string;
+  anilistId?: number;
+  malId?: number;
+  episode: string;
+  audio: AnimeAudioMode;
+  preferredQuality?: AnimeQuality;
+}
+
+export interface AnimeStreamResolveResult {
+  showId: string;
+  episode: string;
+  audio: AnimeAudioMode;
+  sources: AnimeEpisodeSource[];
+  cliCommand: string;
+  mpvCommand?: string;
+  note?: string;
+}
+
+export interface AnimePlayExternalPayload {
+  url: string;
+  title: string;
+  player: AnimeExternalPlayer;
+  referer?: string;
+  origin?: string;
+  subtitleUrl?: string;
+}
+
+export interface AnimeLaunchCliPayload {
+  title: string;
+  episode: string;
+  audio: AnimeAudioMode;
+  quality: AnimeQuality;
+}
+
+export interface AnimeLaunchResult {
+  ok: boolean;
+  message: string;
+}
+
+export interface AnimeWatchProgress {
+  animeId: string;
+  title: string;
+  posterUrl: string;
+  lastEpisode: string;
+  totalEpisodes?: number | null;
+  audio: AnimeAudioMode;
+  updatedAt: number;
 }
 
 declare global {

@@ -33,6 +33,7 @@ try {
     path.join(rootDir, 'electron', 'services', 'repository', 'repositoryService.ts'),
     path.join(rootDir, 'electron', 'services', 'security', 'securityService.ts'),
     path.join(rootDir, 'electron', 'services', 'security', 'biometrics.ts'),
+    path.join(rootDir, 'electron', 'services', 'anime', 'animeService.ts'),
   ];
 
   const program = ts.createProgram([...testFiles, ...serviceFiles], {

@@ -19,6 +19,7 @@ export const tr = {
   toolbar: {
     discover: 'Keşfet',
     discoverSub: '& Ara',
+    anime: 'Anime',
     queue: 'Kuyruk',
     repositories: 'Depolar',
     addUrl: 'URL Ekle',

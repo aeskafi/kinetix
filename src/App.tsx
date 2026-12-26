@@ -24,6 +24,7 @@ import type {
 import { I18nProvider } from './i18n';
 import { TopToolbar } from './components/TopToolbar';
 import { SearchDiscoveryView } from './components/SearchDiscoveryView';
+import { AnimeHubView } from './components/AnimeHubView';
 import { DownloadQueueTable } from './components/DownloadQueueTable';
 import { InspectorDrawer, type InspectorTab } from './components/InspectorDrawer';
 import { AddUrlModal } from './components/AddUrlModal';
@@ -66,7 +67,11 @@ export const App: React.FC = () => {
 
   const [securityReady, setSecurityReady] = useState(false);
   const [securityStatus, setSecurityStatus] = useState<SecurityStatus | null>(null);
-  const [activeView, setActiveView] = useState<'downloads' | 'search'>('search');
+  const [activeView, setActiveView] = useState<'downloads' | 'search' | 'anime'>('search');
+  const [externalSearchReq, setExternalSearchReq] = useState<{
+    query: string;
+    nonce: number;
+  } | null>(null);
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [repoSummary, setRepoSummary] = useState<RepositorySummary | null>(null);
   const [repoVersion, setRepoVersion] = useState(0);
@@ -534,6 +539,7 @@ export const App: React.FC = () => {
             repoSummary={repoSummary}
             repoVersion={repoVersion}
             searchInputRef={searchInputRef}
+            externalSearchRequest={externalSearchReq}
             onStartDownload={handleStartFromSearch}
             onOpenQueue={() => setActiveView('downloads')}
             onOpenRepoModal={() => setIsRepoModalOpen(true)}
@@ -542,6 +548,28 @@ export const App: React.FC = () => {
               setSubPreview({ imdbId, releaseTitle })
             }
             onPreviewMedia={(item) => setPreviewItem(item)}
+          />
+        </div>
+
+        <div
+          className={
+            activeView === 'anime' ? 'flex-1 flex flex-col overflow-hidden' : 'hidden'
+          }
+        >
+          <AnimeHubView
+            onDownloadStream={async (url, fileName, title) => {
+              await handleAddDownload({
+                urlOrMagnet: url,
+                fileName,
+                releaseTitle: title,
+                autoSubtitles: false,
+              });
+            }}
+            onSearchInDiscover={(q) => {
+              setExternalSearchReq({ query: q, nonce: Date.now() });
+              setActiveView('search');
+            }}
+            onNotify={pushToast}
           />
         </div>
 

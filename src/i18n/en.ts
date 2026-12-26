@@ -19,6 +19,7 @@ export const en = {
   toolbar: {
     discover: 'Discover',
     discoverSub: '& Search',
+    anime: 'Anime',
     queue: 'Queue',
     repositories: 'Repos',
     addUrl: 'Add URL',

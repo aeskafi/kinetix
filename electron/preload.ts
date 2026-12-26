@@ -1,6 +1,10 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type {
   AddDownloadPayload,
+  AnimeCategory,
+  AnimeLaunchCliPayload,
+  AnimePlayExternalPayload,
+  AnimeResolvePayload,
   AppSettings,
   DiscoverCategory,
   KinetixElectronAPI,
@@ -152,6 +156,28 @@ const kinetixApi: KinetixElectronAPI = {
     return () => {
       ipcRenderer.removeListener('security:lockChanged', listener);
     };
+  },
+
+  // Anime Hub (ani-cli / AniList / Jikan / mpv integration)
+  anime: {
+    detectTools: () => ipcRenderer.invoke('anime:detectTools'),
+    discover: (category?: AnimeCategory, genre?: string, forceRefresh?: boolean) =>
+      ipcRenderer.invoke('anime:discover', category, genre, forceRefresh),
+    search: (query: string, genre?: string) =>
+      ipcRenderer.invoke('anime:search', query, genre),
+    getEpisodes: (
+      title: string,
+      totalEpisodesHint?: number | null,
+      anilistId?: number,
+      malId?: number
+    ) => ipcRenderer.invoke('anime:getEpisodes', title, totalEpisodesHint, anilistId, malId),
+    resolveStreams: (payload: AnimeResolvePayload) =>
+      ipcRenderer.invoke('anime:resolveStreams', payload),
+    playExternal: (payload: AnimePlayExternalPayload) =>
+      ipcRenderer.invoke('anime:playExternal', payload),
+    launchAniCli: (payload: AnimeLaunchCliPayload) =>
+      ipcRenderer.invoke('anime:launchAniCli', payload),
+    installAniCli: () => ipcRenderer.invoke('anime:installAniCli'),
   },
 };
 

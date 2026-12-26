@@ -19,6 +19,7 @@ import {
   Star,
   Database,
   Lock,
+  Sparkles,
 } from 'lucide-react';
 import { useI18n } from '../i18n';
 import type {
@@ -30,8 +31,8 @@ import type {
 } from '../types/ipc';
 
 interface TopToolbarProps {
-  activeView: 'downloads' | 'search';
-  onViewChange: (view: 'downloads' | 'search') => void;
+  activeView: 'downloads' | 'search' | 'anime';
+  onViewChange: (view: 'downloads' | 'search' | 'anime') => void;
   selectedTask: DownloadTaskItem | null;
   settings: AppSettings;
   securityStatus: SecurityStatus | null;
@@ -157,6 +158,19 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
             >
               {t('toolbar.discoverSub')}
             </span>
+          </button>
+
+          <button
+            onClick={() => onViewChange('anime')}
+            className={`flex items-center gap-1.5 px-2.5 lg:px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+              activeView === 'anime'
+                ? 'bg-gradient-to-r from-fuchsia-600 to-indigo-600 text-white shadow-sm'
+                : 'text-slate-400 hover:text-slate-200 hover:bg-[#141b29]'
+            }`}
+            title="Anime Hub — ani-cli style episode browser & player"
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>{t('toolbar.anime')}</span>
           </button>
 
           <button
