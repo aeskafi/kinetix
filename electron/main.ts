@@ -405,7 +405,10 @@ function registerIpcHandlers(): void {
           url.startsWith('http://') ||
           url.startsWith('mailto:'))
       ) {
-        await shell.openExternal(url);
+        const safeUrl = url.startsWith('mailto:')
+          ? url.replace(/\s+/g, '%20')
+          : url;
+        await shell.openExternal(safeUrl);
         return true;
       }
       return false;

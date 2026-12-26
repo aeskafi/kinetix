@@ -51,14 +51,19 @@ export const AboutFeedbackModal: React.FC<AboutFeedbackModalProps> = ({
   const activeStars = hoverRating ?? rating;
   const starSymbols = '★'.repeat(rating) + '☆'.repeat(5 - rating);
 
-  const buildFormattedBody = () => {
+  const buildFormattedBody = (asciiOnly = false) => {
+    const bullet = asciiOnly ? '-' : '•';
+    const ratingLine = asciiOnly
+      ? `${bullet} Rating: ${rating}/5 stars`
+      : `${bullet} Rating: ${starSymbols} (${rating}/5)`;
+    const eol = asciiOnly ? '\r\n' : '\n';
     return [
       `Hi Arham,`,
       ``,
       `Here is my rating & feedback for Kinetix v1.1.0:`,
-      `• Rating: ${starSymbols} (${rating}/5)`,
-      `• Category: ${category}`,
-      senderName.trim() ? `• From: ${senderName.trim()}` : null,
+      ratingLine,
+      `${bullet} Category: ${category}`,
+      senderName.trim() ? `${bullet} From: ${senderName.trim()}` : null,
       ``,
       `Message:`,
       message.trim() || '(Sent 5-star rating for Kinetix!)',
@@ -67,7 +72,7 @@ export const AboutFeedbackModal: React.FC<AboutFeedbackModalProps> = ({
       `Sent from Kinetix Desktop (${navigator.platform})`,
     ]
       .filter((line) => line !== null)
-      .join('\n');
+      .join(eol);
   };
 
   const handleOpenWebsite = () => {
@@ -93,18 +98,29 @@ export const AboutFeedbackModal: React.FC<AboutFeedbackModalProps> = ({
     );
   };
 
-  const handleSendViaEmailClient = (e: React.FormEvent) => {
+  const handleSendViaEmailClient = async (e: React.FormEvent) => {
     e.preventDefault();
-    const subject = encodeURIComponent(
-      `[Kinetix v1.1.0] ${starSymbols} (${rating}/5) - ${category}`
-    );
-    const body = encodeURIComponent(buildFormattedBody());
-    const mailtoUrl = `mailto:me@arham.dev?subject=${subject}&body=${body}`;
-    void window.kinetix.openExternal(mailtoUrl);
-    onNotify?.(
-      'Opening Email Client...',
-      'Sending your rating & feedback to Arham Eskafi (me@arham.dev)'
-    );
+    const subjectText = `[Kinetix v1.1.0] ${rating}/5 - ${category}`;
+    const bodyText = buildFormattedBody(true);
+    const mailtoUrl = `mailto:me@arham.dev?subject=${encodeURIComponent(
+      subjectText
+    )}&body=${encodeURIComponent(bodyText)}`;
+    const opened = await window.kinetix.openExternal(mailtoUrl);
+    if (opened) {
+      onNotify?.(
+        'Opening Email Client...',
+        'Sending your rating & feedback to Arham Eskafi (me@arham.dev)'
+      );
+    } else {
+      const fullText = `To: me@arham.dev\nSubject: ${subjectText}\n\n${buildFormattedBody(false)}`;
+      void navigator.clipboard.writeText(fullText);
+      setCopiedFeedback(true);
+      setTimeout(() => setCopiedFeedback(false), 3000);
+      onNotify?.(
+        'No Email Client Found — Copied!',
+        'Your feedback was copied to clipboard. Paste it into webmail to send to me@arham.dev.'
+      );
+    }
   };
 
   return (
