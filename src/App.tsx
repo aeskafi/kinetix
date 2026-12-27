@@ -97,6 +97,9 @@ export const App: React.FC = () => {
     releaseTitle: string;
   } | null>(null);
   const [previewItem, setPreviewItem] = useState<MediaSearchItem | null>(null);
+  const [previewStreamRelease, setPreviewStreamRelease] = useState<MediaRelease | null>(
+    null
+  );
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [systemPrefersLight, setSystemPrefersLight] = useState<boolean>(() =>
     typeof window !== 'undefined' && window.matchMedia
@@ -547,7 +550,10 @@ export const App: React.FC = () => {
             onPreviewSubtitles={(imdbId, releaseTitle) =>
               setSubPreview({ imdbId, releaseTitle })
             }
-            onPreviewMedia={(item) => setPreviewItem(item)}
+            onPreviewMedia={(item, streamRelease) => {
+              setPreviewItem(item);
+              setPreviewStreamRelease(streamRelease || null);
+            }}
           />
         </div>
 
@@ -773,10 +779,15 @@ export const App: React.FC = () => {
 
         <MediaPreviewModal
           item={previewItem}
-          onClose={() => setPreviewItem(null)}
+          initialStreamRelease={previewStreamRelease}
+          onClose={() => {
+            setPreviewItem(null);
+            setPreviewStreamRelease(null);
+          }}
           onSelectReleaseDownload={handleStartFromSearch}
           autoSubDefault={settings.autoDownloadSubtitles}
           hasRealDebrid={Boolean(settings.realDebridApiKey)}
+          onNotify={pushToast}
         />
       </div>
     </I18nProvider>

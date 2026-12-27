@@ -57,7 +57,7 @@ interface SearchDiscoveryViewProps {
   onOpenRepoModal: () => void;
   onRepositoryChanged: () => void;
   onPreviewSubtitles: (imdbId: string, releaseTitle: string) => void;
-  onPreviewMedia: (item: MediaSearchItem) => void;
+  onPreviewMedia: (item: MediaSearchItem, streamRelease?: MediaRelease) => void;
 }
 
 const QUICK_SUGGESTIONS = [
@@ -1166,6 +1166,22 @@ export const SearchDiscoveryView: React.FC<SearchDiscoveryViewProps> = ({
                                       >
                                         <Check className="w-3.5 h-3.5" />
                                         <span>In Queue →</span>
+                                      </button>
+                                    )}
+
+                                    {(rel.directUrl || settings.realDebridApiKey) && (
+                                      <button
+                                        type="button"
+                                        onClick={() => onPreviewMedia(item, rel)}
+                                        className="px-2.5 py-1 rounded-lg bg-fuchsia-600/25 hover:bg-fuchsia-600/40 text-fuchsia-200 border border-fuchsia-500/40 text-[11px] font-semibold inline-flex items-center gap-1 transition"
+                                        title={
+                                          rel.directUrl
+                                            ? 'Stream online in Kinetix player or mpv/VLC'
+                                            : 'Resolve via Real-Debrid & stream online'
+                                        }
+                                      >
+                                        <PlayCircle className="w-3.5 h-3.5" />
+                                        <span>Stream</span>
                                       </button>
                                     )}
 

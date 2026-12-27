@@ -15,8 +15,13 @@ import {
   Tv,
   Sparkles,
   Volume2,
+  MonitorPlay,
+  Copy,
+  Check,
 } from 'lucide-react';
 import type {
+  AnimeExternalPlayer,
+  AnimeToolInfo,
   MediaPreviewInfo,
   MediaRelease,
   MediaSearchItem,
@@ -24,6 +29,7 @@ import type {
 
 interface MediaPreviewModalProps {
   item: MediaSearchItem | null;
+  initialStreamRelease?: MediaRelease | null;
   onClose: () => void;
   onSelectReleaseDownload: (
     item: MediaSearchItem,
@@ -33,6 +39,7 @@ interface MediaPreviewModalProps {
   ) => Promise<void>;
   autoSubDefault: boolean;
   hasRealDebrid: boolean;
+  onNotify?: (title: string, subtitle?: string, type?: 'success' | 'error') => void;
 }
 
 function containsRtlScript(text?: string): boolean {
@@ -42,10 +49,12 @@ function containsRtlScript(text?: string): boolean {
 
 export const MediaPreviewModal: React.FC<MediaPreviewModalProps> = ({
   item,
+  initialStreamRelease,
   onClose,
   onSelectReleaseDownload,
   autoSubDefault,
   hasRealDebrid,
+  onNotify,
 }) => {
   const [preview, setPreview] = useState<MediaPreviewInfo | null>(null);
   const [loading, setLoading] = useState(false);
@@ -53,18 +62,106 @@ export const MediaPreviewModal: React.FC<MediaPreviewModalProps> = ({
   const [quickReleases, setQuickReleases] = useState<MediaRelease[]>([]);
   const [loadingReleases, setLoadingReleases] = useState(false);
   const [busyRelId, setBusyRelId] = useState<string | null>(null);
+  const [tools, setTools] = useState<AnimeToolInfo | null>(null);
+  const [activeStream, setActiveStream] = useState<{
+    url: string;
+    title: string;
+    source: 'direct' | 'debrid';
+  } | null>(null);
+  const [resolvingStreamId, setResolvingStreamId] = useState<string | null>(null);
+  const [launchingPlayer, setLaunchingPlayer] = useState<string | null>(null);
+  const [copiedStream, setCopiedStream] = useState(false);
+
+  const preferredPlayer: AnimeExternalPlayer | null = tools?.mpv
+    ? 'mpv'
+    : tools?.vlc
+    ? 'vlc'
+    : tools?.ffplay
+    ? 'ffplay'
+    : null;
+
+  useEffect(() => {
+    void window.kinetix.anime.detectTools().then(setTools);
+  }, []);
+
+  const handleStreamRelease = async (rel: MediaRelease) => {
+    if (!item) return;
+    if (rel.directUrl) {
+      setActiveStream({
+        url: rel.directUrl,
+        title: `${item.title} — ${rel.quality}`,
+        source: 'direct',
+      });
+      return;
+    }
+    if (hasRealDebrid && (rel.magnetUri || rel.torrentUrl)) {
+      setResolvingStreamId(rel.id);
+      try {
+        const target = rel.magnetUri || rel.torrentUrl!;
+        const resolved = await window.kinetix.resolveRealDebrid(target);
+        setActiveStream({
+          url: resolved.directUrl,
+          title: `${item.title} — ${resolved.filename || rel.quality}`,
+          source: 'debrid',
+        });
+        onNotify?.('Stream Ready (Real-Debrid)', resolved.filename || rel.title);
+      } catch (err) {
+        onNotify?.(
+          'Could Not Resolve Stream',
+          err instanceof Error ? err.message : 'Real-Debrid failed to unlock this magnet.',
+          'error'
+        );
+      } finally {
+        setResolvingStreamId(null);
+      }
+    } else {
+      onNotify?.(
+        'Direct Stream Unavailable',
+        'Add a Real-Debrid key in Settings to stream magnet releases instantly, or download via Aria2.',
+        'error'
+      );
+    }
+  };
+
+  const handlePlayExternal = async (
+    url: string,
+    title: string,
+    player: AnimeExternalPlayer
+  ) => {
+    setLaunchingPlayer(`${player}-${url}`);
+    try {
+      const res = await window.kinetix.anime.playExternal({
+        url,
+        title,
+        player,
+      });
+      onNotify?.(
+        res.ok ? `Opened in ${player.toUpperCase()}` : `Could not open ${player}`,
+        res.message,
+        res.ok ? 'success' : 'error'
+      );
+    } finally {
+      setLaunchingPlayer(null);
+    }
+  };
 
   useEffect(() => {
     if (!item) {
       setPreview(null);
       setQuickReleases([]);
+      setActiveStream(null);
       return;
     }
 
     let cancelled = false;
     setLoading(true);
     setActiveTrailerIdx(0);
+    setActiveStream(null);
     setQuickReleases(item.releases || []);
+
+    if (initialStreamRelease) {
+      void handleStreamRelease(initialStreamRelease);
+    }
 
     void window.kinetix
       .getMediaPreview(item)
@@ -134,7 +231,7 @@ export const MediaPreviewModal: React.FC<MediaPreviewModalProps> = ({
   };
 
   const isNativeRtl = containsRtlScript(preview?.nativeTitle || item.nativeTitle);
-  const topReleases = quickReleases.slice(0, 3);
+  const topReleases = quickReleases.slice(0, 5);
 
   return (
     <div
@@ -208,9 +305,83 @@ export const MediaPreviewModal: React.FC<MediaPreviewModalProps> = ({
 
         {/* Scrollable Content */}
         <div className="flex-1 overflow-y-auto">
-          {/* 16:9 Cinema Preview / Trial Video Stage */}
+          {/* 16:9 Cinema Preview / Online Stream Stage */}
           <div className="relative w-full aspect-video bg-black border-b border-[#1f293d] overflow-hidden">
-            {loading ? (
+            {activeStream ? (
+              <div className="relative w-full h-full bg-black">
+                <video
+                  key={activeStream.url}
+                  src={activeStream.url}
+                  poster={preview?.backdropUrl || item.backdropUrl || item.posterUrl}
+                  controls
+                  autoPlay
+                  playsInline
+                  className="w-full h-full object-contain bg-black"
+                />
+                <div className="absolute top-3 left-3 pointer-events-none px-2.5 py-1 rounded-lg bg-black/75 backdrop-blur-sm border border-fuchsia-500/40 text-fuchsia-200 text-[11px] font-semibold flex items-center gap-1.5">
+                  <MonitorPlay className="w-3.5 h-3.5" />
+                  <span>
+                    {activeStream.source === 'debrid'
+                      ? 'Real-Debrid Direct Stream'
+                      : 'Direct Online Stream'}
+                  </span>
+                </div>
+                <div className="absolute top-3 right-3 flex items-center gap-1.5">
+                  {preferredPlayer && (
+                    <button
+                      type="button"
+                      disabled={launchingPlayer === `${preferredPlayer}-${activeStream.url}`}
+                      onClick={() =>
+                        void handlePlayExternal(
+                          activeStream.url,
+                          activeStream.title,
+                          preferredPlayer
+                        )
+                      }
+                      className="px-2.5 py-1 rounded-lg bg-emerald-600/90 hover:bg-emerald-500 text-white text-[11px] font-semibold inline-flex items-center gap-1 shadow-md transition"
+                    >
+                      <Play className="w-3 h-3 fill-white" />
+                      <span>Open in {preferredPlayer}</span>
+                    </button>
+                  )}
+                  {tools?.vlc && preferredPlayer !== 'vlc' && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void handlePlayExternal(activeStream.url, activeStream.title, 'vlc')
+                      }
+                      className="px-2.5 py-1 rounded-lg bg-black/75 hover:bg-black/95 text-slate-200 border border-white/15 text-[11px] font-semibold transition"
+                    >
+                      VLC
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void navigator.clipboard.writeText(activeStream.url);
+                      setCopiedStream(true);
+                      onNotify?.('Stream URL Copied', 'Ready to paste in mpv or VLC');
+                      setTimeout(() => setCopiedStream(false), 1800);
+                    }}
+                    className="p-1.5 rounded-lg bg-black/75 hover:bg-black/95 text-slate-200 border border-white/15 transition"
+                    title="Copy direct stream URL"
+                  >
+                    {copiedStream ? (
+                      <Check className="w-3.5 h-3.5 text-emerald-400" />
+                    ) : (
+                      <Copy className="w-3.5 h-3.5" />
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveStream(null)}
+                    className="px-2.5 py-1 rounded-lg bg-black/75 hover:bg-black/95 text-slate-200 border border-white/15 text-[11px] font-medium transition"
+                  >
+                    Trailer
+                  </button>
+                </div>
+              </div>
+            ) : loading ? (
               <div className="absolute inset-0 flex flex-col items-center justify-center gap-2.5 bg-[#090d16]">
                 <Loader2 className="w-7 h-7 animate-spin text-blue-400" />
                 <span className="text-xs text-slate-300 font-medium">
@@ -288,9 +459,12 @@ export const MediaPreviewModal: React.FC<MediaPreviewModalProps> = ({
                   <button
                     key={`${tr.type}-${tr.youtubeId || tr.directVideoUrl}-${idx}`}
                     type="button"
-                    onClick={() => setActiveTrailerIdx(idx)}
+                    onClick={() => {
+                      setActiveStream(null);
+                      setActiveTrailerIdx(idx);
+                    }}
                     className={`px-2.5 py-1 rounded-lg text-xs font-medium border transition inline-flex items-center gap-1.5 ${
-                      activeTrailerIdx === idx
+                      !activeStream && activeTrailerIdx === idx
                         ? tr.type === 'direct'
                           ? 'bg-emerald-600/25 text-emerald-300 border-emerald-500/45'
                           : 'bg-blue-600/25 text-blue-300 border-blue-500/45'
@@ -303,16 +477,37 @@ export const MediaPreviewModal: React.FC<MediaPreviewModalProps> = ({
                 ))}
               </div>
 
-              {activeTrailer?.type === 'youtube' && (
-                <button
-                  type="button"
-                  onClick={handleOpenActiveYoutube}
-                  className="text-[11px] text-slate-400 hover:text-blue-300 inline-flex items-center gap-1 transition"
-                >
-                  <span>Studio blocked embed? Watch on YouTube</span>
-                  <ExternalLink className="w-3 h-3" />
-                </button>
-              )}
+              <div className="flex items-center gap-2">
+                {!activeStream &&
+                  activeTrailer?.type === 'direct' &&
+                  activeTrailer.directVideoUrl &&
+                  preferredPlayer && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void handlePlayExternal(
+                          activeTrailer.directVideoUrl!,
+                          item.title,
+                          preferredPlayer
+                        )
+                      }
+                      className="px-2.5 py-1 rounded-lg bg-emerald-600/25 hover:bg-emerald-600/40 text-emerald-200 border border-emerald-500/40 text-[11px] font-semibold inline-flex items-center gap-1 transition"
+                    >
+                      <Play className="w-3 h-3" />
+                      <span>Play in {preferredPlayer}</span>
+                    </button>
+                  )}
+                {!activeStream && activeTrailer?.type === 'youtube' && (
+                  <button
+                    type="button"
+                    onClick={handleOpenActiveYoutube}
+                    className="text-[11px] text-slate-400 hover:text-blue-300 inline-flex items-center gap-1 transition"
+                  >
+                    <span>Studio blocked embed? Watch on YouTube</span>
+                    <ExternalLink className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
             </div>
           )}
 
@@ -444,6 +639,26 @@ export const MediaPreviewModal: React.FC<MediaPreviewModalProps> = ({
                         <span className="font-mono text-[11px] text-emerald-400 font-semibold tabular-nums">
                           {rel.seeds} seeds
                         </span>
+                        {(rel.directUrl || hasRealDebrid) && (
+                          <button
+                            type="button"
+                            disabled={resolvingStreamId === rel.id}
+                            onClick={() => void handleStreamRelease(rel)}
+                            className="px-2.5 py-1 rounded-lg bg-fuchsia-600 hover:bg-fuchsia-500 text-white text-[11px] font-semibold inline-flex items-center gap-1 transition"
+                            title={
+                              rel.directUrl
+                                ? 'Stream online directly in Kinetix or mpv/VLC'
+                                : 'Resolve via Real-Debrid and stream online'
+                            }
+                          >
+                            {resolvingStreamId === rel.id ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <MonitorPlay className="w-3.5 h-3.5" />
+                            )}
+                            <span>Stream</span>
+                          </button>
+                        )}
                         {rel.directUrl ? (
                           <button
                             type="button"
