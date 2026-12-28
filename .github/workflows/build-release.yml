@@ -77,13 +77,26 @@ jobs:
       - name: Install dependencies & provision host aria2c
         run: npm ci
 
-      - name: Sync package version with git tag
+      - name: Sync package & Android version with git tag
         if: startsWith(github.ref, 'refs/tags/v')
         shell: bash
         run: |
           TAG_VERSION="${GITHUB_REF_NAME#v}"
-          echo "Syncing package.json version to ${TAG_VERSION}"
+          echo "Syncing package.json & Android versionName to ${TAG_VERSION}"
           npm version "${TAG_VERSION}" --no-git-tag-version --allow-same-version
+          node -e "
+            const fs = require('fs');
+            const p = 'android/app/build.gradle';
+            if (fs.existsSync(p)) {
+              const v = process.env.TAG_VERSION || '${TAG_VERSION}';
+              const [maj, min, pat] = v.split('.').map(n => parseInt(n, 10) || 0);
+              const code = maj * 10000 + min * 100 + pat;
+              let s = fs.readFileSync(p, 'utf8');
+              s = s.replace(/versionCode\s+\d+/, 'versionCode ' + code);
+              s = s.replace(/versionName\s+\"[^\"]*\"/, 'versionName \"' + v + '\"');
+              fs.writeFileSync(p, s);
+            }
+          "
 
       - name: Build & Package with electron-builder (${{ matrix.platform }})
         run: ${{ matrix.cmd }}
@@ -126,7 +139,7 @@ jobs:
           cache: npm
 
       - name: Setup Java 21 (Temurin)
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
@@ -135,13 +148,26 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Sync package version with git tag
+      - name: Sync package & Android version with git tag
         if: startsWith(github.ref, 'refs/tags/v')
         shell: bash
         run: |
           TAG_VERSION="${GITHUB_REF_NAME#v}"
-          echo "Syncing package.json version to ${TAG_VERSION}"
+          echo "Syncing package.json & Android versionName to ${TAG_VERSION}"
           npm version "${TAG_VERSION}" --no-git-tag-version --allow-same-version
+          node -e "
+            const fs = require('fs');
+            const p = 'android/app/build.gradle';
+            if (fs.existsSync(p)) {
+              const v = process.env.TAG_VERSION || '${TAG_VERSION}';
+              const [maj, min, pat] = v.split('.').map(n => parseInt(n, 10) || 0);
+              const code = maj * 10000 + min * 100 + pat;
+              let s = fs.readFileSync(p, 'utf8');
+              s = s.replace(/versionCode\s+\d+/, 'versionCode ' + code);
+              s = s.replace(/versionName\s+\"[^\"]*\"/, 'versionName \"' + v + '\"');
+              fs.writeFileSync(p, s);
+            }
+          "
 
       - name: Build web bundle & sync Capacitor Android
         run: |
