@@ -316,6 +316,11 @@ export const MediaPreviewModal: React.FC<MediaPreviewModalProps> = ({
                   controls
                   autoPlay
                   playsInline
+                  muted={false}
+                  onLoadedMetadata={(e) => {
+                    e.currentTarget.muted = false;
+                    if (e.currentTarget.volume === 0) e.currentTarget.volume = 1;
+                  }}
                   className="w-full h-full object-contain bg-black"
                 />
                 <div className="absolute top-3 left-3 pointer-events-none px-2.5 py-1 rounded-lg bg-black/75 backdrop-blur-sm border border-fuchsia-500/40 text-fuchsia-200 text-[11px] font-semibold flex items-center gap-1.5">
@@ -397,6 +402,11 @@ export const MediaPreviewModal: React.FC<MediaPreviewModalProps> = ({
                   controls
                   autoPlay
                   playsInline
+                  muted={false}
+                  onLoadedMetadata={(e) => {
+                    e.currentTarget.muted = false;
+                    if (e.currentTarget.volume === 0) e.currentTarget.volume = 1;
+                  }}
                   className="w-full h-full object-contain bg-black"
                 />
                 <div className="absolute top-3 left-3 pointer-events-none px-2.5 py-1 rounded-lg bg-black/70 backdrop-blur-sm border border-emerald-500/40 text-emerald-300 text-[11px] font-semibold flex items-center gap-1.5">

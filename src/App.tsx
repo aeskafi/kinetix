@@ -62,8 +62,38 @@ interface ToastItem {
   onAction?: () => void;
 }
 
+function playCompletionChime(): void {
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext })
+        .webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const now = ctx.currentTime;
+    const notes = [587.33, 880]; // D5 -> A5 crisp pleasant completion chime
+    notes.forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now + i * 0.11);
+      gain.gain.setValueAtTime(0.0001, now + i * 0.11);
+      gain.gain.exponentialRampToValueAtTime(0.12, now + i * 0.11 + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.11 + 0.24);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + i * 0.11);
+      osc.stop(now + i * 0.11 + 0.26);
+    });
+    setTimeout(() => void ctx.close().catch(() => {}), 700);
+  } catch {
+    // ignore audio errors in headless or blocked environments
+  }
+}
+
 export const App: React.FC = () => {
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const seenCompletedRef = useRef<Set<string> | null>(null);
 
   const [securityReady, setSecurityReady] = useState(false);
   const [securityStatus, setSecurityStatus] = useState<SecurityStatus | null>(null);
@@ -189,6 +219,22 @@ export const App: React.FC = () => {
     void refreshSecurityAndData();
 
     const unsubTelemetry = window.kinetix.onTelemetryUpdate((snap) => {
+      const completedNow = snap.tasks.filter((t) => t.status === 'complete');
+      if (seenCompletedRef.current === null) {
+        seenCompletedRef.current = new Set(completedNow.map((t) => t.gid));
+      } else {
+        let played = false;
+        for (const task of completedNow) {
+          if (!seenCompletedRef.current.has(task.gid)) {
+            seenCompletedRef.current.add(task.gid);
+            if (!played) {
+              playCompletionChime();
+              played = true;
+            }
+            pushToast('Download Complete', task.fileName, 'success');
+          }
+        }
+      }
       setTelemetry(snap);
       setSelectedGid((prev) => {
         if (prev && snap.tasks.some((t) => t.gid === prev)) return prev;
@@ -502,7 +548,14 @@ export const App: React.FC = () => {
           globalUploadSpeed={telemetry.globalUploadSpeed}
           aria2Connected={telemetry.aria2Connected}
           activeCount={telemetry.activeCount}
-          totalTaskCount={telemetry.tasks.length}
+          totalTaskCount={
+            telemetry.tasks.filter(
+              (t) =>
+                t.status === 'active' ||
+                t.status === 'waiting' ||
+                t.status === 'paused'
+            ).length
+          }
           onOpenAddModal={() => setIsAddModalOpen(true)}
           onOpenRepoModal={() => setIsRepoModalOpen(true)}
           onOpenSettingsModal={(tab = 'general') => {
@@ -563,6 +616,7 @@ export const App: React.FC = () => {
           }
         >
           <AnimeHubView
+            settings={settings}
             onDownloadStream={async (url, fileName, title) => {
               await handleAddDownload({
                 urlOrMagnet: url,
@@ -593,16 +647,69 @@ export const App: React.FC = () => {
               setInspectorTab('subtitles');
             }}
             onTogglePauseResume={(task) => {
-              if (task.status === 'active') {
-                void window.kinetix.pauseDownload(task.gid);
-              } else {
-                void window.kinetix.resumeDownload(task.gid);
-              }
+              const isActive = task.status === 'active';
+              setTelemetry((prev) => ({
+                ...prev,
+                tasks: prev.tasks.map((t) =>
+                  t.gid === task.gid
+                    ? {
+                        ...t,
+                        status: isActive ? 'paused' : 'active',
+                        downloadSpeed: isActive ? 0 : t.downloadSpeed,
+                      }
+                    : t
+                ),
+              }));
+              void (isActive
+                ? window.kinetix.pauseDownload(task.gid)
+                : window.kinetix.resumeDownload(task.gid)
+              ).then((ok) => {
+                if (!ok) {
+                  pushToast(
+                    isActive ? 'Could Not Pause' : 'Could Not Resume',
+                    task.fileName,
+                    'error'
+                  );
+                }
+              });
             }}
-            onOpenTaskFolder={(task) => void window.kinetix.openFolder(task.filePath)}
-            onRemoveTask={(task, deleteFiles) =>
-              void window.kinetix.removeDownload(task.gid, deleteFiles)
+            onPauseAll={() => {
+              setTelemetry((prev) => ({
+                ...prev,
+                activeCount: 0,
+                globalDownloadSpeed: 0,
+                tasks: prev.tasks.map((t) =>
+                  t.status === 'active' || t.status === 'waiting'
+                    ? { ...t, status: 'paused', downloadSpeed: 0 }
+                    : t
+                ),
+              }));
+              void window.kinetix.pauseAllDownloads();
+              pushToast('Paused All Downloads', 'Active transfers paused');
+            }}
+            onResumeAll={() => {
+              setTelemetry((prev) => ({
+                ...prev,
+                tasks: prev.tasks.map((t) =>
+                  t.status === 'paused' || t.status === 'waiting'
+                    ? { ...t, status: 'active' }
+                    : t
+                ),
+              }));
+              void window.kinetix.resumeAllDownloads();
+              pushToast('Resumed All Downloads', 'Queued transfers started');
+            }}
+            onOpenFolder={() =>
+              void window.kinetix.openFolder(selectedTask?.filePath || settings.downloadDir)
             }
+            onOpenTaskFolder={(task) => void window.kinetix.openFolder(task.filePath)}
+            onRemoveTask={(task, deleteFiles) => {
+              setTelemetry((prev) => ({
+                ...prev,
+                tasks: prev.tasks.filter((t) => t.gid !== task.gid),
+              }));
+              void window.kinetix.removeDownload(task.gid, deleteFiles);
+            }}
             onClearCompleted={() => {
               void window.kinetix.clearCompletedDownloads();
               pushToast(
@@ -630,26 +737,34 @@ export const App: React.FC = () => {
         </div>
 
         {/* Compact Desktop Footer Status Bar */}
-        <footer className="h-7 bg-[#0c1018] border-t border-[#1f293d] px-3.5 flex items-center justify-between gap-3 text-[11px] text-slate-400 font-mono shrink-0">
-          <div className="flex items-center gap-2.5 truncate">
-            <span className="flex items-center gap-1.5 text-slate-300">
+        <footer className="min-h-8 py-1 bg-[#0c1018] border-t border-[#1f293d] px-3.5 flex items-center justify-between gap-4 text-[11px] text-slate-400 font-mono shrink-0 overflow-hidden">
+          <div className="flex items-center gap-2 min-w-0 flex-1 overflow-hidden">
+            <span className="flex items-center gap-1.5 text-slate-300 min-w-0 truncate">
               <HardDrive className="w-3 h-3 text-blue-400 shrink-0" />
-              <span className="truncate max-w-[180px] sm:max-w-xs">{settings.downloadDir}</span>
+              <span className="truncate max-w-[160px] lg:max-w-[240px]" title={settings.downloadDir}>
+                {settings.downloadDir}
+              </span>
             </span>
-            <span className="hidden md:inline text-slate-700">|</span>
-            <span className="hidden md:inline text-slate-400">
-              Split: {settings.splitSegments}x • Conn: {settings.maxConnectionsPerServer}
-            </span>
-          </div>
-
-          <div className="hidden xl:flex items-center gap-2 text-slate-500">
-            <Keyboard className="w-3 h-3" />
-            <span>
-              Ctrl+K Search • Ctrl+D Queue • Ctrl+N Add URL • Ctrl+L Lock • Ctrl+Shift+L Theme
+            <span className="hidden lg:inline text-slate-700 shrink-0">|</span>
+            <span className="hidden lg:inline text-slate-400 whitespace-nowrap shrink-0">
+              {settings.splitSegments}x • {settings.maxConnectionsPerServer} conn
             </span>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="hidden 2xl:flex items-center gap-1.5 text-slate-500 whitespace-nowrap shrink-0">
+            <Keyboard className="w-3 h-3 shrink-0" />
+            <span>Ctrl+K Search</span>
+            <span className="text-slate-700">•</span>
+            <span>Ctrl+D Queue</span>
+            <span className="text-slate-700">•</span>
+            <span>Ctrl+N Add</span>
+            <span className="text-slate-700">•</span>
+            <span>Ctrl+L Lock</span>
+            <span className="text-slate-700">•</span>
+            <span>Ctrl+Shift+L Theme</span>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0 whitespace-nowrap">
             <span className="text-slate-400 hidden sm:inline">Crafted by</span>
             <button
               type="button"
@@ -658,7 +773,7 @@ export const App: React.FC = () => {
               title="Visit Arham Eskafi's website (https://arham.dev)"
             >
               <Globe className="w-3 h-3" />
-              <span>Arham Eskafi (arham.dev)</span>
+              <span>Arham Eskafi</span>
             </button>
             <span className="text-slate-700">•</span>
             <button

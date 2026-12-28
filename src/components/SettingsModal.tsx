@@ -326,13 +326,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </label>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <span className="text-slate-400">Preferred Languages:</span>
               {[
                 { code: 'fa', label: 'Persian (فارسی - FA)' },
                 { code: 'en', label: 'English (EN)' },
-                { code: 'ar', label: 'Arabic (AR)' },
                 { code: 'tr', label: 'Turkish (TR)' },
+                { code: 'ar', label: 'Arabic (AR)' },
+                { code: 'es', label: 'Spanish (ES)' },
+                { code: 'fr', label: 'French (FR)' },
+                { code: 'de', label: 'German (DE)' },
+                { code: 'ja', label: 'Japanese (JA)' },
               ].map((lang) => {
                 const active = form.preferredSubtitleLanguages.includes(lang.code);
                 return (
@@ -343,13 +347,103 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     className={`px-2.5 py-1 rounded-md font-mono text-xs border transition ${
                       active
                         ? 'bg-purple-600/30 text-purple-200 border-purple-500/50'
-                        : 'bg-[#111621] text-slate-400 border-[#222b3d]'
+                        : 'bg-[#111621] text-slate-400 border-[#222b3d] hover:text-slate-200'
                     }`}
                   >
                     {lang.label}
                   </button>
                 );
               })}
+            </div>
+
+            <div className="pt-2 border-t border-[#1e2636] flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-4">
+                <label className="inline-flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={form.autoStreamSubtitles !== false}
+                    onChange={(e) =>
+                      setForm({ ...form, autoStreamSubtitles: e.target.checked })
+                    }
+                    className="rounded border-slate-600 text-purple-600"
+                  />
+                  <span className="text-slate-200 font-medium">
+                    Auto-load subtitles when streaming
+                  </span>
+                </label>
+
+                <label className="inline-flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={form.detectSystemSubtitleLanguage !== false}
+                    onChange={(e) =>
+                      setForm({ ...form, detectSystemSubtitleLanguage: e.target.checked })
+                    }
+                    className="rounded border-slate-600 text-purple-600"
+                  />
+                  <span className="text-slate-300">
+                    Include OS language
+                  </span>
+                  <span className="px-1.5 py-0.5 rounded bg-[#161e2e] border border-[#25324a] text-[10px] font-mono text-cyan-300">
+                    {typeof navigator !== 'undefined' ? navigator.language : 'en'}
+                  </span>
+                </label>
+              </div>
+
+              <div className="flex items-center bg-[#111621] p-0.5 rounded-lg border border-[#222b3d] text-[11px]">
+                <button
+                  type="button"
+                  onClick={() => setForm({ ...form, streamSubtitleMode: 'multi' })}
+                  className={`px-2.5 py-1 rounded-md font-medium transition ${
+                    (form.streamSubtitleMode || 'multi') === 'multi'
+                      ? 'bg-purple-600/35 text-purple-200'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                  title="Load all matching subtitle languages so you can switch live in mpv/in-app"
+                >
+                  Multi-Sub
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setForm({ ...form, streamSubtitleMode: 'best' })}
+                  className={`px-2.5 py-1 rounded-md font-medium transition ${
+                    form.streamSubtitleMode === 'best'
+                      ? 'bg-purple-600/35 text-purple-200'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                  title="Load only the single highest-priority subtitle track"
+                >
+                  Best Only
+                </button>
+              </div>
+            </div>
+
+            <div className="pt-2 border-t border-[#1e2636] flex flex-wrap items-center justify-between gap-2">
+              <span className="text-slate-300 font-medium">
+                Default Streaming Audio (mpv &amp; VLC)
+              </span>
+              <div className="flex items-center bg-[#111621] p-0.5 rounded-lg border border-[#222b3d] text-[11px]">
+                {(
+                  [
+                    { id: 'original', label: 'Original (SUB / JA)' },
+                    { id: 'en', label: 'English (DUB)' },
+                    { id: 'system', label: 'OS Language' },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setForm({ ...form, preferredAudioLanguage: opt.id })}
+                    className={`px-2.5 py-1 rounded-md font-medium transition ${
+                      (form.preferredAudioLanguage || 'original') === opt.id
+                        ? 'bg-emerald-600/30 text-emerald-200'
+                        : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
 

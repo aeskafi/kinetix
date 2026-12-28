@@ -24,10 +24,12 @@ import type {
   AnimeTitleItem,
   AnimeToolInfo,
   AnimeWatchProgress,
+  AppSettings,
 } from '../types/ipc';
 import { AnimeDetailModal } from './AnimeDetailModal';
 
 interface AnimeHubViewProps {
+  settings: AppSettings;
   onDownloadStream: (url: string, fileName: string, title: string) => Promise<void>;
   onSearchInDiscover: (query: string) => void;
   onNotify: (title: string, subtitle?: string, type?: 'success' | 'error') => void;
@@ -74,6 +76,7 @@ function loadWatchHistory(): AnimeWatchProgress[] {
 }
 
 export const AnimeHubView: React.FC<AnimeHubViewProps> = ({
+  settings,
   onDownloadStream,
   onSearchInDiscover,
   onNotify,
@@ -628,6 +631,7 @@ export const AnimeHubView: React.FC<AnimeHubViewProps> = ({
       {/* Episode Browser, ani-cli Resolver & Player Modal */}
       <AnimeDetailModal
         anime={selectedAnime}
+        settings={settings}
         tools={tools}
         watchProgress={
           selectedAnime

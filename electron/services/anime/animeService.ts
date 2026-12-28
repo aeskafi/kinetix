@@ -1,10 +1,13 @@
 import { execFile, spawn } from 'node:child_process';
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
+import { Readable } from 'node:stream';
 import { promisify } from 'node:util';
 import type {
   AnimeAudioMode,
+  AnimeAudioTrack,
   AnimeCategory,
   AnimeEpisodeListResult,
   AnimeEpisodeSource,
@@ -15,6 +18,7 @@ import type {
   AnimeQuality,
   AnimeResolvePayload,
   AnimeStreamResolveResult,
+  AnimeSubtitleTrack,
   AnimeTitleItem,
   AnimeToolInfo,
 } from '../../../src/types/ipc';
@@ -130,6 +134,115 @@ export interface ParsedMiruroStreamEntry {
   referer?: string;
   origin?: string;
   subtitleUrl?: string;
+  subtitles: AnimeSubtitleTrack[];
+}
+
+const SUB_LANG_ALIASES: Record<string, string> = {
+  english: 'en',
+  eng: 'en',
+  persian: 'fa',
+  farsi: 'fa',
+  fas: 'fa',
+  turkish: 'tr',
+  tur: 'tr',
+  arabic: 'ar',
+  ara: 'ar',
+  spanish: 'es',
+  spa: 'es',
+  french: 'fr',
+  fre: 'fr',
+  fra: 'fr',
+  german: 'de',
+  ger: 'de',
+  deu: 'de',
+  portuguese: 'pt',
+  por: 'pt',
+  russian: 'ru',
+  rus: 'ru',
+  japanese: 'ja',
+  jpn: 'ja',
+  korean: 'ko',
+  kor: 'ko',
+  italian: 'it',
+  ita: 'it',
+  indonesian: 'id',
+  ind: 'id',
+  chinese: 'zh',
+  zho: 'zh',
+  chi: 'zh',
+};
+
+/**
+ * Normalizes a subtitle language name or BCP-47 tag ("English", "en-US", "fa-IR")
+ * into a 2-letter lowercase ISO code ("en", "fa", "tr").
+ */
+export function normalizeSubLang(input?: string): string {
+  if (!input) return 'und';
+  const cleaned = input.trim().toLowerCase();
+  if (SUB_LANG_ALIASES[cleaned]) return SUB_LANG_ALIASES[cleaned];
+  const base = cleaned.split(/[-_\s]/)[0];
+  if (SUB_LANG_ALIASES[base]) return SUB_LANG_ALIASES[base];
+  if (/^[a-z]{2}$/.test(base)) return base;
+  return base || 'und';
+}
+
+/**
+ * Ranks and filters subtitle tracks using user preferences, optional OS system
+ * locale, and English fallback. Deduplicates by language (keeping default first).
+ */
+export function rankAndFilterSubtitles(
+  tracks: AnimeSubtitleTrack[],
+  preferredLangs: string[] = [],
+  systemLang?: string,
+  mode: 'multi' | 'best' = 'multi'
+): AnimeSubtitleTrack[] {
+  if (!tracks || tracks.length === 0) return [];
+  const priorityOrder: string[] = [];
+  const addLang = (l?: string) => {
+    const code = normalizeSubLang(l);
+    if (code && code !== 'und' && !priorityOrder.includes(code)) {
+      priorityOrder.push(code);
+    }
+  };
+  for (const l of preferredLangs) addLang(l);
+  if (systemLang) addLang(systemLang);
+  addLang('en');
+
+  const rankOf = (t: AnimeSubtitleTrack) => {
+    const code = normalizeSubLang(t.language || t.label);
+    const idx = priorityOrder.indexOf(code);
+    return idx === -1 ? 999 : idx;
+  };
+
+  // Deduplicate by URL first, then sort by priority & isDefault
+  const seenUrl = new Set<string>();
+  const sorted = tracks
+    .filter((t) => {
+      if (!t.url || seenUrl.has(t.url)) return false;
+      seenUrl.add(t.url);
+      return true;
+    })
+    .sort((a, b) => {
+      const ra = rankOf(a);
+      const rb = rankOf(b);
+      if (ra !== rb) return ra - rb;
+      return (b.isDefault ? 1 : 0) - (a.isDefault ? 1 : 0);
+    });
+
+  if (mode === 'best') {
+    return sorted.slice(0, 1);
+  }
+
+  // In multi mode, keep up to 1 best track per language (all matched preferred + system + en, plus others)
+  const seenLang = new Set<string>();
+  const deduped: AnimeSubtitleTrack[] = [];
+  for (const t of sorted) {
+    const code = normalizeSubLang(t.language || t.label);
+    if (code !== 'und' && seenLang.has(code)) continue;
+    seenLang.add(code);
+    deduped.push({ ...t, language: code });
+  }
+  return deduped;
 }
 
 /**
@@ -168,14 +281,34 @@ export function parseMiruroTracksHtml(
       const provNameMatch = prov.match(/^\{provider:"([^"]+)"/);
       const provName = provNameMatch?.[1] || 'miruro';
 
-      // Extract optional English subtitle URL from inline subtitle objects
-      let subtitleUrl: string | undefined;
-      const subMatch = prov.match(
-        /language:"en(?:-[^"]+|g)?"[^}]*?file:"([^"]+)"/i
-      );
-      if (subMatch?.[1]) {
-        subtitleUrl = subMatch[1];
+      // Extract ALL inline subtitle tracks offered by this provider
+      // (skipping preview thumbnails / images like .jpeg/.jpg/.png/.webp)
+      const subtitles: AnimeSubtitleTrack[] = [];
+      const seenSubUrls = new Set<string>();
+      const subObjRegex = /\{[^}]*?(?:language|label):"([^"]+)"[^}]*?file:"(https?:\/\/[^"]+)"[^}]*?\}/gi;
+      let sm: RegExpExecArray | null;
+      while ((sm = subObjRegex.exec(prov)) !== null) {
+        const rawBlock = sm[0];
+        const url = sm[2];
+        if (/\.(?:jpe?g|png|webp|gif|svg|ico)(?:\?|$)/i.test(url)) continue;
+        if (seenSubUrls.has(url)) continue;
+        seenSubUrls.add(url);
+        const langMatch = rawBlock.match(/language:"([^"]+)"/i);
+        const labelMatch = rawBlock.match(/label:"([^"]+)"/i);
+        const isDefault = /default\s*:\s*true/i.test(rawBlock);
+        const rawLang = langMatch?.[1] || labelMatch?.[1] || sm[1];
+        subtitles.push({
+          language: normalizeSubLang(rawLang),
+          label: labelMatch?.[1] || rawLang,
+          url,
+          isDefault,
+        });
       }
+
+      const subtitleUrl =
+        subtitles.find((s) => s.language === 'en' && s.isDefault)?.url ||
+        subtitles.find((s) => s.language === 'en')?.url ||
+        subtitles[0]?.url;
 
       const serverBlocks = prov
         .split(/\{server:"/)
@@ -220,6 +353,7 @@ export function parseMiruroTracksHtml(
             referer,
             origin,
             subtitleUrl,
+            subtitles,
           });
         }
       }
@@ -231,6 +365,68 @@ export function parseMiruroTracksHtml(
   return entries;
 }
 
+function resolveHlsUri(uri: string, baseUrl: string): string {
+  const originMatch = baseUrl.match(/^(https?:\/\/[^/]+)/);
+  const origin = originMatch ? originMatch[1] : '';
+  const baseNoQuery = baseUrl.split('?')[0];
+  const baseDir = baseNoQuery.slice(0, baseNoQuery.lastIndexOf('/') + 1);
+  const u = uri.trim();
+  if (/^https?:\/\//i.test(u)) return u;
+  if (u.startsWith('//')) return `https:${u}`;
+  if (u.startsWith('/')) return `${origin}${u}`;
+  return `${baseDir}${u}`;
+}
+
+/**
+ * Extracts ALL external audio tracks (#EXT-X-MEDIA:TYPE=AUDIO) from an HLS
+ * master playlist with normalized language codes, labels, and resolved URIs.
+ */
+export function parseM3u8AudioTracks(
+  playlist: string,
+  baseUrl: string
+): AnimeAudioTrack[] {
+  if (!playlist.includes('#EXTM3U')) return [];
+  const audioLines = playlist
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => /^#EXT-X-MEDIA:.*TYPE=AUDIO/i.test(l));
+  if (audioLines.length === 0) return [];
+
+  const seen = new Set<string>();
+  const tracks: AnimeAudioTrack[] = [];
+  for (const line of audioLines) {
+    const uriMatch = line.match(/URI="([^"]+)"/i);
+    if (!uriMatch?.[1]) continue;
+    const url = resolveHlsUri(uriMatch[1], baseUrl);
+    if (seen.has(url)) continue;
+    seen.add(url);
+    const langMatch = line.match(/LANGUAGE="([^"]+)"/i);
+    const nameMatch = line.match(/NAME="([^"]+)"/i);
+    const isDefault = /DEFAULT=YES/i.test(line);
+    const label = nameMatch?.[1] || langMatch?.[1] || 'Audio';
+    tracks.push({
+      language: normalizeSubLang(langMatch?.[1] || nameMatch?.[1]),
+      label,
+      url,
+      isDefault,
+    });
+  }
+  return tracks;
+}
+
+/**
+ * Extracts the preferred single external audio track URI (#EXT-X-MEDIA:TYPE=AUDIO)
+ * from an HLS master playlist, preferring DEFAULT=YES.
+ */
+export function parseM3u8AudioTrack(
+  playlist: string,
+  baseUrl: string
+): string | undefined {
+  const tracks = parseM3u8AudioTracks(playlist, baseUrl);
+  if (tracks.length === 0) return undefined;
+  return (tracks.find((t) => t.isDefault) || tracks[0]).url;
+}
+
 /**
  * Parses an HLS master playlist (#EXTM3U) into resolution-tagged variant URLs.
  */
@@ -239,18 +435,6 @@ export function parseM3u8Variants(
   baseUrl: string
 ): Array<{ quality: string; url: string }> {
   if (!playlist.includes('#EXTM3U')) return [];
-  const originMatch = baseUrl.match(/^(https?:\/\/[^/]+)/);
-  const origin = originMatch ? originMatch[1] : '';
-  const baseNoQuery = baseUrl.split('?')[0];
-  const baseDir = baseNoQuery.slice(0, baseNoQuery.lastIndexOf('/') + 1);
-
-  const resolveUri = (uri: string): string => {
-    const u = uri.trim();
-    if (/^https?:\/\//i.test(u)) return u;
-    if (u.startsWith('//')) return `https:${u}`;
-    if (u.startsWith('/')) return `${origin}${u}`;
-    return `${baseDir}${u}`;
-  };
 
   const lines = playlist.split(/\r?\n/).map((l) => l.trim());
   const variants: Array<{ quality: string; url: string }> = [];
@@ -262,11 +446,70 @@ export function parseM3u8Variants(
     const quality = resMatch ? `${resMatch[1]}p` : 'HLS Auto';
     const next = lines[i + 1];
     if (next && !next.startsWith('#')) {
-      variants.push({ quality, url: resolveUri(next) });
+      variants.push({ quality, url: resolveHlsUri(next, baseUrl) });
     }
   }
 
   return variants;
+}
+
+/**
+ * Rewrites every URI inside an HLS playlist (.m3u8) so VLC sub-requests route
+ * through our local loopback proxy and inherit the required Origin/Referer headers.
+ */
+export function rewriteM3u8ForProxy(
+  playlist: string,
+  baseUrl: string,
+  makeProxyUrl: (absUrl: string) => string
+): string {
+  return playlist
+    .split(/\r?\n/)
+    .map((rawLine) => {
+      const line = rawLine.trim();
+      if (!line) return rawLine;
+      if (line.startsWith('#')) {
+        return rawLine.replace(/URI="([^"]+)"/gi, (_m, uri: string) => {
+          const abs = resolveHlsUri(uri, baseUrl);
+          return `URI="${makeProxyUrl(abs)}"`;
+        });
+      }
+      const abs = resolveHlsUri(line, baseUrl);
+      return makeProxyUrl(abs);
+    })
+    .join('\n');
+}
+
+/**
+ * Combines a video-only HLS variant and one or more separate audio tracks into a
+ * single standard HLS master playlist so VLC's native HLS demuxer keeps audio
+ * and video tightly synced instead of freezing under :input-slave.
+ */
+export function buildVirtualMasterPlaylist(
+  proxiedVideoUrl: string,
+  audioOrTracks: string | AnimeAudioTrack[]
+): string {
+  const tracks: AnimeAudioTrack[] =
+    typeof audioOrTracks === 'string'
+      ? [{ language: 'und', label: 'Audio', url: audioOrTracks, isDefault: true }]
+      : audioOrTracks;
+
+  const mediaLines = tracks.map((t, idx) => {
+    const isDef = t.isDefault ?? idx === 0;
+    const langAttr = t.language && t.language !== 'und' ? `,LANGUAGE="${t.language}"` : '';
+    const safeName = t.label.replace(/"/g, "'");
+    return `#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud"${langAttr},NAME="${safeName}",DEFAULT=${
+      isDef ? 'YES' : 'NO'
+    },AUTOSELECT=YES,URI="${t.url}"`;
+  });
+
+  return [
+    '#EXTM3U',
+    '#EXT-X-VERSION:4',
+    ...mediaLines,
+    '#EXT-X-STREAM-INF:BANDWIDTH=3000000,AUDIO="aud"',
+    proxiedVideoUrl,
+    '',
+  ].join('\n');
 }
 
 export function stripHtmlTags(input?: string | null): string {
@@ -344,14 +587,23 @@ export function buildMpvCommand(
   url: string,
   title: string,
   referer?: string,
-  origin?: string
+  origin?: string,
+  audioUrl?: string
 ): string {
-  const parts = ['mpv', '--force-window=immediate', `--title=${shellQuote(title)}`];
+  const parts = [
+    'mpv',
+    '--force-window=immediate',
+    '--mute=no',
+    `--title=${shellQuote(title)}`,
+  ];
   const headers: string[] = [];
   if (referer) headers.push(`Referer: ${referer}`);
   if (origin) headers.push(`Origin: ${origin}`);
   if (headers.length > 0) {
     parts.push(`--http-header-fields=${shellQuote(headers.join(','))}`);
+  }
+  if (audioUrl) {
+    parts.push(`--audio-file=${shellQuote(audioUrl)}`);
   }
   parts.push(shellQuote(url));
   return parts.join(' ');
@@ -567,7 +819,167 @@ function mapJikanMedia(raw: JikanRawItem): AnimeTitleItem {
 export class AnimeService {
   private cache = new Map<string, CacheEntry<AnimeTitleItem[]>>();
   private cachedTools: AnimeToolInfo | null = null;
+  private proxyServer: http.Server | null = null;
+  private proxyPort = 0;
   private readonly cacheTtlMs = 5 * 60 * 1000;
+
+  private buildProxyUrl(targetUrl: string, referer?: string, origin?: string): string {
+    const params = new URLSearchParams({ url: targetUrl });
+    if (referer) params.set('ref', referer);
+    if (origin) params.set('org', origin);
+    return `http://127.0.0.1:${this.proxyPort}/hls?${params.toString()}`;
+  }
+
+  private buildVirtualMasterUrl(
+    videoUrl: string,
+    audioTracks: AnimeAudioTrack[],
+    referer?: string,
+    origin?: string
+  ): string {
+    const params = new URLSearchParams({
+      video: videoUrl,
+      tracks: JSON.stringify(audioTracks),
+    });
+    if (referer) params.set('ref', referer);
+    if (origin) params.set('org', origin);
+    return `http://127.0.0.1:${this.proxyPort}/hls-master?${params.toString()}`;
+  }
+
+  private async ensureLocalProxy(): Promise<number> {
+    if (this.proxyServer && this.proxyPort > 0) return this.proxyPort;
+
+    return new Promise<number>((resolve, reject) => {
+      const server = http.createServer(async (req, res) => {
+        try {
+          const reqUrl = new URL(req.url || '/', 'http://127.0.0.1');
+          if (reqUrl.pathname === '/hls-master') {
+            const video = reqUrl.searchParams.get('video');
+            const audio = reqUrl.searchParams.get('audio');
+            const tracksJson = reqUrl.searchParams.get('tracks');
+            const ref = reqUrl.searchParams.get('ref') || undefined;
+            const org = reqUrl.searchParams.get('org') || undefined;
+            if (!video || !/^https?:\/\//i.test(video)) {
+              res.writeHead(400);
+              res.end('Missing or invalid video URL');
+              return;
+            }
+            let proxiedTracks: AnimeAudioTrack[] = [];
+            if (tracksJson) {
+              try {
+                const parsed = JSON.parse(tracksJson) as AnimeAudioTrack[];
+                if (Array.isArray(parsed)) {
+                  proxiedTracks = parsed
+                    .filter((t) => t && /^https?:\/\//i.test(t.url))
+                    .map((t) => ({
+                      ...t,
+                      url: this.buildProxyUrl(t.url, ref, org),
+                    }));
+                }
+              } catch {
+                // fallback to single audio param below
+              }
+            }
+            if (proxiedTracks.length === 0 && audio && /^https?:\/\//i.test(audio)) {
+              proxiedTracks = [
+                {
+                  language: 'und',
+                  label: 'Audio',
+                  url: this.buildProxyUrl(audio, ref, org),
+                  isDefault: true,
+                },
+              ];
+            }
+            if (proxiedTracks.length === 0) {
+              res.writeHead(400);
+              res.end('Missing or invalid audio track URLs');
+              return;
+            }
+            const manifest = buildVirtualMasterPlaylist(
+              this.buildProxyUrl(video, ref, org),
+              proxiedTracks
+            );
+            res.writeHead(200, {
+              'Content-Type': 'application/vnd.apple.mpegurl',
+              'Access-Control-Allow-Origin': '*',
+            });
+            res.end(manifest);
+            return;
+          }
+          if (reqUrl.pathname !== '/hls') {
+            res.writeHead(404);
+            res.end('Not found');
+            return;
+          }
+          const target = reqUrl.searchParams.get('url');
+          if (!target || !/^https?:\/\//i.test(target)) {
+            res.writeHead(400);
+            res.end('Missing or invalid target URL');
+            return;
+          }
+          const ref = reqUrl.searchParams.get('ref') || undefined;
+          const org = reqUrl.searchParams.get('org') || undefined;
+
+          const headers: Record<string, string> = { 'User-Agent': USER_AGENT };
+          if (ref) headers['Referer'] = ref;
+          if (org) headers['Origin'] = org;
+          if (req.headers.range) headers['Range'] = req.headers.range;
+
+          const upstream = await fetch(target, { headers, redirect: 'follow' });
+          const contentType = upstream.headers.get('content-type') || '';
+          const isM3u8 =
+            /\.m3u8(\?|$)/i.test(target) ||
+            /mpegurl/i.test(contentType);
+
+          if (isM3u8 && upstream.ok) {
+            const text = await upstream.text();
+            const rewritten = rewriteM3u8ForProxy(text, upstream.url || target, (abs) =>
+              this.buildProxyUrl(abs, ref, org)
+            );
+            res.writeHead(200, {
+              'Content-Type': 'application/vnd.apple.mpegurl',
+              'Access-Control-Allow-Origin': '*',
+            });
+            res.end(rewritten);
+            return;
+          }
+
+          const outHeaders: Record<string, string> = {
+            'Access-Control-Allow-Origin': '*',
+          };
+          for (const h of ['content-type', 'content-length', 'content-range', 'accept-ranges']) {
+            const val = upstream.headers.get(h);
+            if (val) outHeaders[h] = val;
+          }
+          res.writeHead(upstream.status, outHeaders);
+          if (upstream.body) {
+            Readable.fromWeb(upstream.body as Parameters<typeof Readable.fromWeb>[0]).pipe(res);
+          } else {
+            res.end();
+          }
+        } catch (err) {
+          if (!res.headersSent) {
+            res.writeHead(502);
+            res.end(err instanceof Error ? err.message : 'Upstream proxy error');
+          } else {
+            res.end();
+          }
+        }
+      });
+
+      server.on('error', reject);
+      server.listen(0, '127.0.0.1', () => {
+        const addr = server.address();
+        if (!addr || typeof addr === 'string') {
+          reject(new Error('Failed to bind local HLS proxy port'));
+          return;
+        }
+        server.unref();
+        this.proxyServer = server;
+        this.proxyPort = addr.port;
+        resolve(addr.port);
+      });
+    });
+  }
 
   private getLocalAniCliPath(): string {
     return path.join(os.homedir(), '.local', 'bin', 'ani-cli');
@@ -942,6 +1354,9 @@ export class AnimeService {
               if (entry.origin) headers['Origin'] = entry.origin;
               const playlist = await fetchTextWithTimeout(entry.url, { headers }, 7000);
               const variants = parseM3u8Variants(playlist, entry.url);
+              const audioTracks = parseM3u8AudioTracks(playlist, entry.url);
+              const audioUrl =
+                (audioTracks.find((t) => t.isDefault) || audioTracks[0])?.url;
               if (variants.length > 0) {
                 for (const v of variants) {
                   extracted.push({
@@ -951,7 +1366,10 @@ export class AnimeService {
                     type: 'hls',
                     referer: entry.referer,
                     origin: entry.origin,
+                    audioUrl,
+                    audioTracks,
                     subtitleUrl: entry.subtitleUrl,
+                    subtitles: entry.subtitles,
                     audio: payload.audio,
                   });
                 }
@@ -970,6 +1388,7 @@ export class AnimeService {
             referer: entry.referer,
             origin: entry.origin,
             subtitleUrl: entry.subtitleUrl,
+            subtitles: entry.subtitles,
             audio: payload.audio,
           });
         })
@@ -996,7 +1415,8 @@ export class AnimeService {
               top.url,
               `${payload.title} — Ep ${payload.episode}`,
               top.referer,
-              top.origin
+              top.origin,
+              top.audioUrl
             )
           : undefined,
         note:
@@ -1034,25 +1454,146 @@ export class AnimeService {
       };
     }
 
+    // Resolve prioritized subtitles using user settings + OS locale
+    const autoSubs = payload.autoStreamSubtitles !== false;
+    const systemLang =
+      payload.detectSystemSubtitleLanguage !== false
+        ? normalizeSubLang(Intl.DateTimeFormat().resolvedOptions().locale)
+        : undefined;
+    const rawSubs: AnimeSubtitleTrack[] =
+      payload.subtitles && payload.subtitles.length > 0
+        ? payload.subtitles
+        : payload.subtitleUrl
+        ? [{ language: 'en', label: 'English', url: payload.subtitleUrl, isDefault: true }]
+        : [];
+    const rankedSubs = autoSubs
+      ? rankAndFilterSubtitles(
+          rawSubs,
+          payload.preferredSubLangs || [],
+          systemLang,
+          payload.streamSubtitleMode || 'multi'
+        )
+      : [];
+    const slangList = Array.from(
+      new Set([
+        ...(payload.preferredSubLangs || []).map((l) => normalizeSubLang(l)),
+        ...(systemLang && systemLang !== 'und' ? [systemLang] : []),
+        'en',
+      ])
+    ).join(',');
+
+    // Build prioritized audio language list & collect all available audio tracks
+    const audioPref = payload.preferredAudioLanguage || 'original';
+    const alangList =
+      audioPref === 'en'
+        ? 'en,ja'
+        : audioPref === 'system'
+        ? Array.from(new Set([systemLang || 'en', 'en', 'ja'])).join(',')
+        : 'ja,en';
+
+    const audioTrackList: AnimeAudioTrack[] =
+      payload.audioTracks && payload.audioTracks.length > 0
+        ? payload.audioTracks
+        : payload.audioUrl
+        ? [{ language: 'und', label: 'Audio', url: payload.audioUrl, isDefault: true }]
+        : [];
+
+    // Helper to download remote subtitles to local temp files with required CDN headers.
+    // Both VLC (which cannot open https:// via --sub-file=) and mpv benefit from local files.
+    const downloadSubToTemp = async (
+      sub: AnimeSubtitleTrack
+    ): Promise<string | null> => {
+      try {
+        const headers: Record<string, string> = { 'User-Agent': USER_AGENT };
+        if (payload.referer) headers['Referer'] = payload.referer;
+        if (payload.origin) headers['Origin'] = payload.origin;
+        const subText = await fetchTextWithTimeout(sub.url, { headers }, 6000);
+        if (subText.trim().length === 0 || subText.trimStart().startsWith('<')) {
+          return null;
+        }
+        const subDir = path.join(os.tmpdir(), 'kinetix-subs');
+        if (!fs.existsSync(subDir)) {
+          fs.mkdirSync(subDir, { recursive: true });
+        }
+        const extMatch = sub.url.match(/\.(vtt|srt|ass|ssa|sub)(?:\?|$)/i);
+        const ext = extMatch ? extMatch[1].toLowerCase() : 'vtt';
+        const tmpSub = path.join(
+          subDir,
+          `sub-${Date.now()}-${Math.random().toString(36).slice(2, 6)}-${sub.language}.${ext}`
+        );
+        fs.writeFileSync(tmpSub, subText, 'utf8');
+        return tmpSub;
+      } catch {
+        return null;
+      }
+    };
+
+    const isHls = /\.m3u8(\?|$)/i.test(payload.url);
     const args: string[] = [];
     if (player === 'mpv') {
-      args.push('--force-window=immediate', `--title=${payload.title}`);
+      // Restore mpv's proven direct pipeline: mpv natively sends Referer + Origin + UA
+      // and syncs separate --audio-file tracks tightly (unlike VLC 3.x which needs
+      // our /hls-master loopback proxy).
+      args.push(
+        '--force-window=immediate',
+        '--mute=no',
+        `--alang=${alangList}`,
+        `--title=${payload.title}`,
+        `--user-agent=${USER_AGENT}`
+      );
+      if (autoSubs && slangList) {
+        args.push(`--slang=${slangList}`);
+      }
       const headers: string[] = [];
       if (payload.referer) headers.push(`Referer: ${payload.referer}`);
       if (payload.origin) headers.push(`Origin: ${payload.origin}`);
       if (headers.length > 0) {
         args.push(`--http-header-fields=${headers.join(',')}`);
       }
-      if (payload.subtitleUrl) {
-        args.push(`--sub-file=${payload.subtitleUrl}`);
+      for (const aTrack of audioTrackList) {
+        args.push(`--audio-file=${aTrack.url}`);
+      }
+      const localSubs = await Promise.all(
+        rankedSubs.slice(0, 6).map((s) => downloadSubToTemp(s))
+      );
+      for (const localSub of localSubs) {
+        if (localSub) args.push(`--sub-file=${localSub}`);
       }
       args.push(payload.url);
     } else if (player === 'vlc') {
-      args.push(`--meta-title=${payload.title}`);
-      if (payload.referer) {
-        args.push(`:http-referrer=${payload.referer}`);
+      // VLC 3.x cannot send an Origin: header and freezes when pairing separate HLS
+      // audio via :input-slave. Serve a single virtual master .m3u8 through our
+      // 127.0.0.1 loopback proxy (with Referer + Origin + UA on every sub-request).
+      let targetUrl = payload.url;
+      if (payload.origin || payload.referer || (isHls && audioTrackList.length > 0)) {
+        await this.ensureLocalProxy();
+        if (isHls && audioTrackList.length > 0) {
+          targetUrl = this.buildVirtualMasterUrl(
+            payload.url,
+            audioTrackList,
+            payload.referer,
+            payload.origin
+          );
+        } else {
+          targetUrl = this.buildProxyUrl(payload.url, payload.referer, payload.origin);
+        }
       }
-      args.push(payload.url);
+      args.push(
+        '--network-caching=3000',
+        `--audio-language=${alangList}`,
+        `--meta-title=${payload.title}`
+      );
+      if (autoSubs && slangList) {
+        args.push(`--sub-language=${slangList}`);
+      }
+      if (rankedSubs[0]) {
+        const tmpSub = await downloadSubToTemp(rankedSubs[0]);
+        if (tmpSub) args.push(`--sub-file=${tmpSub}`);
+      }
+      args.push(targetUrl);
+      if (!isHls && payload.audioUrl) {
+        args.push(`:input-slave=${payload.audioUrl}`);
+      }
     } else {
       args.push('-window_title', payload.title);
       if (payload.referer || payload.origin) {

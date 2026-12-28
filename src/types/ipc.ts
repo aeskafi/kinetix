@@ -229,6 +229,10 @@ export interface AppSettings {
   speedLimiterEnabled: boolean;
   autoDownloadSubtitles: boolean;
   preferredSubtitleLanguages: string[]; // default ['fa', 'en']
+  autoStreamSubtitles?: boolean; // default true
+  detectSystemSubtitleLanguage?: boolean; // default true
+  streamSubtitleMode?: 'multi' | 'best'; // default 'multi'
+  preferredAudioLanguage?: 'original' | 'en' | 'system'; // default 'original'
   shutdownOnComplete: boolean;
   realDebridApiKey: string;
   openSubtitlesApiKey: string;
@@ -561,6 +565,20 @@ export interface AnimeTitleItem {
   source: 'AniList' | 'Jikan';
 }
 
+export interface AnimeSubtitleTrack {
+  language: string; // normalized ISO code e.g. 'en', 'fa', 'tr'
+  label: string;
+  url: string;
+  isDefault?: boolean;
+}
+
+export interface AnimeAudioTrack {
+  language: string;
+  label: string;
+  url: string;
+  isDefault?: boolean;
+}
+
 export interface AnimeEpisodeSource {
   provider: string;
   url: string;
@@ -568,7 +586,10 @@ export interface AnimeEpisodeSource {
   type: 'mp4' | 'hls' | 'embed';
   referer?: string;
   origin?: string;
+  audioUrl?: string;
+  audioTracks?: AnimeAudioTrack[];
   subtitleUrl?: string;
+  subtitles?: AnimeSubtitleTrack[];
   audio: AnimeAudioMode;
 }
 
@@ -607,7 +628,15 @@ export interface AnimePlayExternalPayload {
   player: AnimeExternalPlayer;
   referer?: string;
   origin?: string;
+  audioUrl?: string;
+  audioTracks?: AnimeAudioTrack[];
+  preferredAudioLanguage?: 'original' | 'en' | 'system';
   subtitleUrl?: string;
+  subtitles?: AnimeSubtitleTrack[];
+  preferredSubLangs?: string[];
+  autoStreamSubtitles?: boolean;
+  detectSystemSubtitleLanguage?: boolean;
+  streamSubtitleMode?: 'multi' | 'best';
 }
 
 export interface AnimeLaunchCliPayload {

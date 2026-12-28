@@ -31,10 +31,12 @@ import type {
   AnimeTitleItem,
   AnimeToolInfo,
   AnimeWatchProgress,
+  AppSettings,
 } from '../types/ipc';
 
 interface AnimeDetailModalProps {
   anime: AnimeTitleItem | null;
+  settings: AppSettings;
   tools: AnimeToolInfo | null;
   watchProgress: AnimeWatchProgress | null;
   onClose: () => void;
@@ -66,6 +68,7 @@ function formatAiringCountdown(airingAtSec: number): string {
 
 export const AnimeDetailModal: React.FC<AnimeDetailModalProps> = ({
   anime,
+  settings,
   tools,
   watchProgress,
   onClose,
@@ -97,25 +100,47 @@ export const AnimeDetailModal: React.FC<AnimeDetailModalProps> = ({
       return;
     }
 
+    const targetAudio: AnimeAudioMode =
+      watchProgress?.audio || (settings.preferredAudioLanguage === 'en' ? 'dub' : 'sub');
     let cancelled = false;
     setLoadingEps(true);
     setResolveResult(null);
     setEmbeddedSource(null);
     setShowTrailer(false);
     setRangeIndex(0);
-    setAudio(watchProgress?.audio || 'sub');
+    setAudio(targetAudio);
 
     void window.kinetix.anime
       .getEpisodes(anime.title, anime.episodes, anime.anilistId, anime.malId)
-      .then((res) => {
+      .then(async (res) => {
         if (cancelled) return;
         setEpList(res);
-        const list = (watchProgress?.audio === 'dub' ? res.availableDub : res.availableSub);
+        const list =
+          targetAudio === 'dub' ? res.availableDub : res.availableSub;
         const defaultEp =
           (watchProgress?.lastEpisode && list.includes(watchProgress.lastEpisode)
             ? watchProgress.lastEpisode
             : list[0]) || '1';
         setSelectedEp(defaultEp);
+
+        // Automatically resolve streams for the initially selected episode
+        setResolving(true);
+        try {
+          const resolved = await window.kinetix.anime.resolveStreams({
+            title: anime.title,
+            showId: res.showId || undefined,
+            anilistId: anime.anilistId,
+            malId: anime.malId,
+            episode: defaultEp,
+            audio: targetAudio,
+            preferredQuality: quality,
+          });
+          if (!cancelled) {
+            setResolveResult(resolved);
+          }
+        } finally {
+          if (!cancelled) setResolving(false);
+        }
       })
       .finally(() => {
         if (!cancelled) setLoadingEps(false);
@@ -194,7 +219,15 @@ export const AnimeDetailModal: React.FC<AnimeDetailModalProps> = ({
         player,
         referer: source.referer,
         origin: source.origin,
+        audioUrl: source.audioUrl,
+        audioTracks: source.audioTracks,
+        preferredAudioLanguage: settings.preferredAudioLanguage,
         subtitleUrl: source.subtitleUrl,
+        subtitles: source.subtitles,
+        preferredSubLangs: settings.preferredSubtitleLanguages,
+        autoStreamSubtitles: settings.autoStreamSubtitles,
+        detectSystemSubtitleLanguage: settings.detectSystemSubtitleLanguage,
+        streamSubtitleMode: settings.streamSubtitleMode,
       });
       onNotify(
         res.ok ? `Opened in ${player.toUpperCase()}` : `Could not open ${player}`,
@@ -443,15 +476,54 @@ export const AnimeDetailModal: React.FC<AnimeDetailModalProps> = ({
                   src={embeddedSource.url}
                   controls
                   autoPlay
+                  crossOrigin="anonymous"
+                  muted={false}
+                  onLoadedMetadata={(e) => {
+                    e.currentTarget.muted = false;
+                    if (e.currentTarget.volume === 0) e.currentTarget.volume = 1;
+                  }}
                   className="w-full max-h-96 bg-black"
-                />
+                >
+                  {settings.autoStreamSubtitles !== false &&
+                    (embeddedSource.subtitles || []).map((sub, i) => (
+                      <track
+                        key={sub.url}
+                        kind="subtitles"
+                        srcLang={sub.language}
+                        label={sub.label}
+                        src={sub.url}
+                        default={i === 0}
+                      />
+                    ))}
+                </video>
               )}
               {embeddedSource.type === 'hls' && (
-                <div className="px-3 py-1.5 bg-amber-500/10 border-t border-amber-500/25 text-[11px] text-amber-200 flex items-center justify-between gap-2">
+                <div className="px-3 py-2 bg-amber-500/10 border-t border-amber-500/25 text-[11px] text-amber-200 flex flex-wrap items-center justify-between gap-2">
                   <span>
-                    Tip: HLS (.m3u8) streams with Referer headers play most reliably in{' '}
-                    <strong>mpv</strong> or <strong>vlc</strong>.
+                    {embeddedSource.audioTracks && embeddedSource.audioTracks.length > 0
+                      ? 'This HLS stream splits audio & video into separate playlists — open in mpv or VLC for full synced audio & subtitles.'
+                      : 'Tip: HLS (.m3u8) streams with Referer/Origin headers play most reliably in mpv or VLC.'}
                   </span>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {tools?.mpv && (
+                      <button
+                        type="button"
+                        onClick={() => void handlePlayExternal(embeddedSource, 'mpv')}
+                        className="px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-semibold"
+                      >
+                        Open in mpv
+                      </button>
+                    )}
+                    {tools?.vlc && (
+                      <button
+                        type="button"
+                        onClick={() => void handlePlayExternal(embeddedSource, 'vlc')}
+                        className="px-2 py-0.5 rounded bg-slate-700 hover:bg-slate-600 text-white font-semibold"
+                      >
+                        Open in VLC
+                      </button>
+                    )}
+                  </div>
                 </div>
               )}
             </div>
@@ -468,6 +540,9 @@ export const AnimeDetailModal: React.FC<AnimeDetailModalProps> = ({
                     onClick={() => {
                       setAudio('sub');
                       setRangeIndex(0);
+                      if (selectedEp && audio !== 'sub') {
+                        void handleResolveEpisode(selectedEp, 'sub');
+                      }
                     }}
                     className={`px-3 py-1 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 transition ${
                       audio === 'sub'
@@ -483,6 +558,9 @@ export const AnimeDetailModal: React.FC<AnimeDetailModalProps> = ({
                     onClick={() => {
                       setAudio('dub');
                       setRangeIndex(0);
+                      if (selectedEp && audio !== 'dub') {
+                        void handleResolveEpisode(selectedEp, 'dub');
+                      }
                     }}
                     className={`px-3 py-1 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 transition ${
                       audio === 'dub'
@@ -721,6 +799,28 @@ export const AnimeDetailModal: React.FC<AnimeDetailModalProps> = ({
                       <span className="text-xs font-semibold text-slate-200 truncate">
                         {src.provider}
                       </span>
+                      {src.audioTracks && src.audioTracks.length > 1 && (
+                        <span
+                          className="hidden sm:inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 shrink-0"
+                          title={`Audio tracks: ${src.audioTracks.map((a) => a.label).join(', ')}`}
+                        >
+                          <Volume2 className="w-2.5 h-2.5" />
+                          {src.audioTracks.length} Audio
+                        </span>
+                      )}
+                      {src.subtitles && src.subtitles.length > 0 && (
+                        <span
+                          className="hidden sm:inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono bg-purple-500/15 text-purple-300 border border-purple-500/30 shrink-0"
+                          title={`Available subtitles: ${src.subtitles.map((s) => s.label).join(', ')}`}
+                        >
+                          <Subtitles className="w-2.5 h-2.5" />
+                          {src.subtitles
+                            .slice(0, 3)
+                            .map((s) => s.language.toUpperCase())
+                            .join('·')}
+                          {src.subtitles.length > 3 ? `+${src.subtitles.length - 3}` : ''}
+                        </span>
+                      )}
                     </div>
 
                     <div className="flex flex-wrap items-center gap-1.5">

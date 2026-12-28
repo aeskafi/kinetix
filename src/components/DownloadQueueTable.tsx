@@ -37,6 +37,9 @@ interface DownloadQueueTableProps {
   onSelectTask: (gid: string) => void;
   onOpenSubtitleInspector: (task: DownloadTaskItem) => void;
   onTogglePauseResume: (task: DownloadTaskItem) => void;
+  onPauseAll: () => void;
+  onResumeAll: () => void;
+  onOpenFolder: () => void;
   onOpenTaskFolder: (task: DownloadTaskItem) => void;
   onRemoveTask: (task: DownloadTaskItem, deleteFiles?: boolean) => void;
   onClearCompleted: () => void;
@@ -74,6 +77,9 @@ export const DownloadQueueTable: React.FC<DownloadQueueTableProps> = ({
   onSelectTask,
   onOpenSubtitleInspector,
   onTogglePauseResume,
+  onPauseAll,
+  onResumeAll,
+  onOpenFolder,
   onOpenTaskFolder,
   onRemoveTask,
   onClearCompleted,
@@ -87,6 +93,7 @@ export const DownloadQueueTable: React.FC<DownloadQueueTableProps> = ({
   const [sortCol, setSortCol] = useState<SortColumn>('progress');
   const [sortAsc, setSortAsc] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [checkedGids, setCheckedGids] = useState<Set<string>>(new Set());
 
   const handleSort = (col: SortColumn) => {
     if (sortCol === col) {
@@ -119,6 +126,60 @@ export const DownloadQueueTable: React.FC<DownloadQueueTableProps> = ({
     if (sortCol === 'status') return a.status.localeCompare(b.status) * dir;
     return ((a[sortCol] as number) - (b[sortCol] as number)) * dir;
   });
+
+  const visibleGids = sortedTasks.map((t) => t.gid);
+  const selectedTasks = sortedTasks.filter((t) => checkedGids.has(t.gid));
+  const allVisibleChecked =
+    visibleGids.length > 0 && visibleGids.every((gid) => checkedGids.has(gid));
+
+  const activeTotalCount = tasks.filter((t) => t.status === 'active').length;
+  const resumableTotalCount = tasks.filter(
+    (t) => t.status === 'paused' || t.status === 'waiting'
+  ).length;
+  const selectedActiveCount = selectedTasks.filter((t) => t.status === 'active').length;
+  const selectedResumableCount = selectedTasks.filter(
+    (t) => t.status === 'paused' || t.status === 'waiting'
+  ).length;
+
+  const toggleCheck = (gid: string) => {
+    setCheckedGids((prev) => {
+      const next = new Set(prev);
+      if (next.has(gid)) next.delete(gid);
+      else next.add(gid);
+      return next;
+    });
+  };
+
+  const toggleCheckAllVisible = () => {
+    setCheckedGids((prev) => {
+      const next = new Set(prev);
+      if (allVisibleChecked) {
+        for (const gid of visibleGids) next.delete(gid);
+      } else {
+        for (const gid of visibleGids) next.add(gid);
+      }
+      return next;
+    });
+  };
+
+  const handleBulkPause = () => {
+    for (const t of selectedTasks) {
+      if (t.status === 'active') onTogglePauseResume(t);
+    }
+  };
+
+  const handleBulkResume = () => {
+    for (const t of selectedTasks) {
+      if (t.status !== 'active' && t.status !== 'complete') onTogglePauseResume(t);
+    }
+  };
+
+  const handleBulkRemove = () => {
+    for (const t of selectedTasks) {
+      onRemoveTask(t, false);
+    }
+    setCheckedGids(new Set());
+  };
 
   const counts = {
     all: tasks.length,
@@ -270,29 +331,127 @@ export const DownloadQueueTable: React.FC<DownloadQueueTableProps> = ({
 
       {/* Main High-Density IDM Queue Table */}
       <div className="flex-1 flex flex-col overflow-hidden bg-[#090c12]">
-        {/* Sub-Toolbar: In-Queue Filter & Summary */}
+        {/* Sub-Toolbar: Queue Actions, In-Queue Filter & Bulk Selection */}
         <div className="px-4 py-2 bg-[#0d121b] border-b border-[#1f293d] flex flex-wrap items-center justify-between gap-2 text-xs shrink-0">
-          <div className="relative w-64 sm:w-80">
-            <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
-              value={searchFilter}
-              onChange={(e) => setSearchFilter(e.target.value)}
-              placeholder="Filter queue by filename..."
-              className="w-full pl-8 pr-7 py-1.5 bg-[#090c12] border border-[#1f293d] focus:border-blue-500 rounded-lg text-xs text-slate-200 placeholder-slate-500 outline-none"
-            />
-            {searchFilter && (
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative w-56 sm:w-64">
+              <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={searchFilter}
+                onChange={(e) => setSearchFilter(e.target.value)}
+                placeholder="Filter queue by filename..."
+                className="w-full pl-8 pr-7 py-1.5 bg-[#090c12] border border-[#1f293d] focus:border-blue-500 rounded-lg text-xs text-slate-200 placeholder-slate-500 outline-none"
+              />
+              {searchFilter && (
+                <button
+                  type="button"
+                  onClick={() => setSearchFilter('')}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              )}
+            </div>
+
+            <div className="flex items-center gap-1 bg-[#090c12] p-0.5 rounded-lg border border-[#1f293d]">
               <button
                 type="button"
-                onClick={() => setSearchFilter('')}
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300"
+                disabled={resumableTotalCount === 0}
+                onClick={onResumeAll}
+                className={`flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold transition ${
+                  resumableTotalCount > 0
+                    ? 'bg-emerald-600/20 hover:bg-emerald-600/35 text-emerald-300 border border-emerald-500/40'
+                    : 'text-slate-500 opacity-40 cursor-not-allowed border border-transparent'
+                }`}
+                title={
+                  resumableTotalCount > 0
+                    ? `Resume ${resumableTotalCount} paused/waiting transfer(s)`
+                    : 'No paused or waiting transfers to resume'
+                }
               >
-                <X className="w-3 h-3" />
+                <Play className="w-3 h-3" />
+                <span>
+                  Resume All{resumableTotalCount > 0 ? ` (${resumableTotalCount})` : ''}
+                </span>
               </button>
-            )}
+              <button
+                type="button"
+                disabled={activeTotalCount === 0}
+                onClick={onPauseAll}
+                className={`flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold transition ${
+                  activeTotalCount > 0
+                    ? 'bg-amber-600/20 hover:bg-amber-600/35 text-amber-300 border border-amber-500/40'
+                    : 'text-slate-500 opacity-40 cursor-not-allowed border border-transparent'
+                }`}
+                title={
+                  activeTotalCount > 0
+                    ? `Pause ${activeTotalCount} active transfer(s)`
+                    : 'No active transfers to pause'
+                }
+              >
+                <Pause className="w-3 h-3" />
+                <span>
+                  Pause All{activeTotalCount > 0 ? ` (${activeTotalCount})` : ''}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={onOpenFolder}
+                className="flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium hover:bg-[#161e2e] text-blue-300 transition border border-transparent"
+                title="Open Download Folder"
+              >
+                <FolderOpen className="w-3 h-3" />
+                <span className="hidden sm:inline">Folder</span>
+              </button>
+            </div>
           </div>
 
-          <div className="flex items-center gap-3 text-[11px] text-slate-400 font-mono tabular-nums">
+          <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-400 font-mono tabular-nums">
+            {selectedTasks.length > 0 && (
+              <div className="flex items-center gap-1.5 pr-2 mr-1 border-r border-[#1f293d] font-sans">
+                <span className="px-2 py-0.5 rounded-md bg-blue-600/25 text-blue-200 border border-blue-500/40 text-[11px] font-semibold">
+                  {selectedTasks.length} selected
+                </span>
+                <button
+                  type="button"
+                  disabled={selectedResumableCount === 0}
+                  onClick={handleBulkResume}
+                  className="px-2 py-1 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/35 disabled:opacity-35 disabled:cursor-not-allowed text-emerald-300 border border-emerald-500/40 text-[11px] font-semibold inline-flex items-center gap-1 transition"
+                  title="Resume selected tasks"
+                >
+                  <Play className="w-3 h-3" />
+                  Resume
+                </button>
+                <button
+                  type="button"
+                  disabled={selectedActiveCount === 0}
+                  onClick={handleBulkPause}
+                  className="px-2 py-1 rounded-lg bg-amber-600/20 hover:bg-amber-600/35 disabled:opacity-35 disabled:cursor-not-allowed text-amber-300 border border-amber-500/40 text-[11px] font-semibold inline-flex items-center gap-1 transition"
+                  title="Pause selected tasks"
+                >
+                  <Pause className="w-3 h-3" />
+                  Pause
+                </button>
+                <button
+                  type="button"
+                  onClick={handleBulkRemove}
+                  className="px-2 py-1 rounded-lg bg-red-600/20 hover:bg-red-600/35 text-red-300 border border-red-500/40 text-[11px] font-semibold inline-flex items-center gap-1 transition"
+                  title="Remove selected tasks from queue"
+                >
+                  <Trash2 className="w-3 h-3" />
+                  Remove
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCheckedGids(new Set())}
+                  className="p-1 rounded text-slate-400 hover:text-white"
+                  title="Clear selection"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
             {counts.completed > 0 && (
               <button
                 type="button"
@@ -306,10 +465,6 @@ export const DownloadQueueTable: React.FC<DownloadQueueTableProps> = ({
             <span>
               Showing <strong className="text-slate-200">{sortedTasks.length}</strong> of{' '}
               {tasks.length} tasks
-            </span>
-            <span className="text-slate-700">•</span>
-            <span className="hidden sm:inline truncate max-w-xs" title={settings.downloadDir}>
-              Dir: {settings.downloadDir}
             </span>
           </div>
         </div>
@@ -348,21 +503,30 @@ export const DownloadQueueTable: React.FC<DownloadQueueTableProps> = ({
               </div>
             </div>
           ) : (
-            <table className="w-full min-w-[780px] text-left border-collapse">
+            <table className="w-full text-left border-collapse">
               <thead className="sticky top-0 z-10 bg-[#101520] border-b border-[#1f293d] text-[10px] font-bold uppercase tracking-wider text-slate-400">
                 <tr>
+                  <th className="py-2.5 pl-3 pr-1 w-8">
+                    <input
+                      type="checkbox"
+                      checked={allVisibleChecked}
+                      onChange={toggleCheckAllVisible}
+                      aria-label="Select all visible downloads"
+                      className="rounded border-slate-600 bg-[#090c12] text-blue-500 focus:ring-0 cursor-pointer"
+                    />
+                  </th>
                   <th
                     onClick={() => handleSort('fileName')}
-                    className="py-2.5 px-4 cursor-pointer hover:text-white select-none"
+                    className="py-2.5 px-2 cursor-pointer hover:text-white select-none w-[24%] max-w-[260px]"
                   >
                     <span className="inline-flex items-center gap-1">
                       File Name <ArrowUpDown className="w-3 h-3" />
                     </span>
                   </th>
-                  <th className="py-2.5 px-2">Type</th>
+                  <th className="py-2.5 px-2 hidden md:table-cell">Type</th>
                   <th
                     onClick={() => handleSort('totalLength')}
-                    className="py-2.5 px-2.5 cursor-pointer hover:text-white select-none"
+                    className="py-2.5 px-2 cursor-pointer hover:text-white select-none whitespace-nowrap"
                   >
                     <span className="inline-flex items-center gap-1">
                       Size <ArrowUpDown className="w-3 h-3" />
@@ -370,13 +534,13 @@ export const DownloadQueueTable: React.FC<DownloadQueueTableProps> = ({
                   </th>
                   <th
                     onClick={() => handleSort('status')}
-                    className="py-2.5 px-2.5 cursor-pointer hover:text-white select-none"
+                    className="py-2.5 px-2 cursor-pointer hover:text-white select-none"
                   >
                     Status
                   </th>
                   <th
                     onClick={() => handleSort('progress')}
-                    className="py-2.5 px-3 w-44 lg:w-56 cursor-pointer hover:text-white select-none"
+                    className="py-2.5 px-2 w-32 lg:w-44 cursor-pointer hover:text-white select-none"
                   >
                     <span className="inline-flex items-center gap-1">
                       Progress <ArrowUpDown className="w-3 h-3" />
@@ -384,7 +548,7 @@ export const DownloadQueueTable: React.FC<DownloadQueueTableProps> = ({
                   </th>
                   <th
                     onClick={() => handleSort('downloadSpeed')}
-                    className="py-2.5 px-2.5 cursor-pointer hover:text-white select-none"
+                    className="py-2.5 px-2 cursor-pointer hover:text-white select-none whitespace-nowrap"
                   >
                     <span className="inline-flex items-center gap-1">
                       Speed <ArrowUpDown className="w-3 h-3" />
@@ -392,18 +556,21 @@ export const DownloadQueueTable: React.FC<DownloadQueueTableProps> = ({
                   </th>
                   <th
                     onClick={() => handleSort('etaSeconds')}
-                    className="py-2.5 px-2.5 cursor-pointer hover:text-white select-none"
+                    className="py-2.5 px-2 cursor-pointer hover:text-white select-none hidden sm:table-cell"
                   >
                     ETA
                   </th>
-                  <th className="py-2.5 px-2.5 hidden xl:table-cell">Peers / Segs</th>
-                  <th className="py-2.5 px-3">Subtitles</th>
-                  <th className="py-2.5 px-3 text-right">Actions</th>
+                  <th className="py-2.5 px-2 hidden xl:table-cell">Peers / Segs</th>
+                  <th className="py-2.5 px-2 hidden lg:table-cell">Subtitles</th>
+                  <th className="py-2.5 px-3 text-right sticky right-0 z-20 bg-[#101520]">
+                    Actions
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#151d2c] text-xs">
                 {sortedTasks.map((task) => {
                   const isSelected = task.gid === selectedGid;
+                  const isChecked = checkedGids.has(task.gid);
                   const isSynced = task.subtitleStatus.includes('Synced');
 
                   return (
@@ -411,25 +578,42 @@ export const DownloadQueueTable: React.FC<DownloadQueueTableProps> = ({
                       key={task.gid}
                       onClick={() => onSelectTask(task.gid)}
                       className={`cursor-pointer transition group ${
-                        isSelected
+                        isChecked
+                          ? 'bg-indigo-600/15 hover:bg-indigo-600/20'
+                          : isSelected
                           ? 'bg-blue-600/15 hover:bg-blue-600/20'
                           : 'hover:bg-[#121826]'
                       }`}
                     >
+                      {/* Row Selector Checkbox */}
+                      <td
+                        className="py-2.5 pl-3 pr-1 w-8"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          toggleCheck(task.gid);
+                        }}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={isChecked}
+                          onChange={() => {}}
+                          aria-label={`Select ${task.fileName}`}
+                          className="rounded border-slate-600 bg-[#090c12] text-blue-500 focus:ring-0 cursor-pointer"
+                        />
+                      </td>
+
                       {/* File Name */}
-                      <td className="py-2.5 px-4 font-medium text-slate-100">
-                        <div className="flex items-center gap-2">
-                          <span
-                            className="truncate max-w-[200px] sm:max-w-[280px] lg:max-w-sm font-mono text-xs"
-                            title={task.fileName}
-                          >
-                            {task.fileName}
-                          </span>
-                        </div>
+                      <td className="py-2.5 px-2 font-medium text-slate-100 max-w-[160px] md:max-w-[200px] lg:max-w-[240px] xl:max-w-[280px]">
+                        <span
+                          className="block truncate font-mono text-xs"
+                          title={task.fileName}
+                        >
+                          {task.fileName}
+                        </span>
                       </td>
 
                       {/* Type Badge (HTTP vs TORRENT) */}
-                      <td className="py-2.5 px-2 whitespace-nowrap">
+                      <td className="py-2.5 px-2 whitespace-nowrap hidden md:table-cell">
                         <span
                           className={`px-2 py-0.5 rounded-md text-[10px] font-mono font-bold ${
                             task.type === 'TORRENT'
@@ -442,13 +626,13 @@ export const DownloadQueueTable: React.FC<DownloadQueueTableProps> = ({
                       </td>
 
                       {/* Size */}
-                      <td className="py-2.5 px-2.5 font-mono text-slate-300 whitespace-nowrap tabular-nums">
+                      <td className="py-2.5 px-2 font-mono text-slate-300 whitespace-nowrap tabular-nums">
                         {formatFileSize(task.completedLength)} /{' '}
                         {formatFileSize(task.totalLength)}
                       </td>
 
                       {/* Status */}
-                      <td className="py-2.5 px-2.5 whitespace-nowrap">
+                      <td className="py-2.5 px-2 whitespace-nowrap">
                         <span
                           className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-medium capitalize ${
                             task.status === 'active'
@@ -474,7 +658,7 @@ export const DownloadQueueTable: React.FC<DownloadQueueTableProps> = ({
                       </td>
 
                       {/* Animated IDM Progress Bar */}
-                      <td className="py-2.5 px-3">
+                      <td className="py-2.5 px-2">
                         <div className="flex items-center gap-2">
                           <div className="flex-1 h-2.5 bg-[#141b29] rounded-full overflow-hidden border border-[#222d42]">
                             <div
@@ -488,38 +672,38 @@ export const DownloadQueueTable: React.FC<DownloadQueueTableProps> = ({
                               style={{ width: `${Math.min(100, task.progress)}%` }}
                             />
                           </div>
-                          <span className="font-mono text-[11px] text-slate-200 w-11 text-right tabular-nums">
+                          <span className="font-mono text-[11px] text-slate-200 w-10 text-right tabular-nums">
                             {task.progress.toFixed(1)}%
                           </span>
                         </div>
                       </td>
 
                       {/* Transfer Rate */}
-                      <td className="py-2.5 px-2.5 font-mono text-emerald-400 whitespace-nowrap tabular-nums">
+                      <td className="py-2.5 px-2 font-mono text-emerald-400 whitespace-nowrap tabular-nums">
                         {task.status === 'active' ? formatSpeed(task.downloadSpeed) : '—'}
                       </td>
 
                       {/* ETA */}
-                      <td className="py-2.5 px-2.5 font-mono text-slate-300 whitespace-nowrap tabular-nums">
+                      <td className="py-2.5 px-2 font-mono text-slate-300 whitespace-nowrap tabular-nums hidden sm:table-cell">
                         {task.status === 'active' ? formatEta(task.etaSeconds) : '—'}
                       </td>
 
                       {/* Seeders / Connections */}
-                      <td className="py-2.5 px-2.5 font-mono text-slate-400 whitespace-nowrap tabular-nums hidden xl:table-cell">
+                      <td className="py-2.5 px-2 font-mono text-slate-400 whitespace-nowrap tabular-nums hidden xl:table-cell">
                         {task.type === 'TORRENT'
                           ? `${task.numSeeders}s / ${task.connections}c`
                           : `${task.connections} segs`}
                       </td>
 
                       {/* Subtitle Status Badge */}
-                      <td className="py-2.5 px-3 whitespace-nowrap">
+                      <td className="py-2.5 px-2 whitespace-nowrap hidden lg:table-cell">
                         <button
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
                             onOpenSubtitleInspector(task);
                           }}
-                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-medium border transition ${
+                          className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-lg text-[11px] font-medium border transition ${
                             isSynced
                               ? 'bg-purple-500/15 text-purple-200 border-purple-500/40 hover:bg-purple-500/25'
                               : 'bg-[#141a28] text-slate-300 border-[#222d42] hover:border-purple-500/40'
@@ -527,14 +711,22 @@ export const DownloadQueueTable: React.FC<DownloadQueueTableProps> = ({
                           title="Open Synced Subtitles Drawer & Side-by-Side .srt Files"
                         >
                           <Subtitles className="w-3.5 h-3.5 text-purple-400 shrink-0" />
-                          <span className="truncate max-w-[145px]">
+                          <span className="truncate max-w-[115px]">
                             {task.subtitleStatus}
                           </span>
                         </button>
                       </td>
 
-                      {/* Row Quick Actions */}
-                      <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                      {/* Row Quick Actions (sticky so always visible) */}
+                      <td
+                        className={`py-2.5 px-3 text-right whitespace-nowrap sticky right-0 z-10 ${
+                          isChecked
+                            ? 'bg-[#131932]'
+                            : isSelected
+                            ? 'bg-[#0f1c35]'
+                            : 'bg-[#090c12] group-hover:bg-[#121826]'
+                        }`}
+                      >
                         <div className="inline-flex items-center justify-end gap-1">
                           {task.status !== 'complete' && (
                             <button

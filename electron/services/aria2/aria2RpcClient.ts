@@ -435,7 +435,11 @@ export class Aria2Controller {
       this.checkShutdownOnComplete();
     }
 
-    const broadcast = this.getTelemetrySnapshot(rpcConnected);
+    this.broadcastSnapshot(rpcConnected);
+  }
+
+  private broadcastSnapshot(aria2Connected = true): void {
+    const broadcast = this.getTelemetrySnapshot(aria2Connected);
     for (const sub of this.subscribers) {
       sub(broadcast);
     }
@@ -714,16 +718,38 @@ export class Aria2Controller {
       task.uploadSpeed = 0;
       appStore.upsertTask(task);
     }
+    this.broadcastSnapshot(this.wsConnected);
     return true;
   }
 
   public async resumeDownload(gid: string): Promise<boolean> {
-    await this.callRpc('aria2.unpause', [gid]);
+    const res = await this.callRpc('aria2.unpause', [gid]);
     const task = appStore.getTask(gid);
     if (task && task.status !== 'complete') {
+      if (!res && task.sourceUrl) {
+        // Task GID may no longer exist in aria2 after restart — re-enqueue from sourceUrl
+        try {
+          const newGid = await this.callRpcStrict<string>(
+            'aria2.addUri',
+            [[task.sourceUrl], { dir: task.targetDir, out: task.fileName }]
+          );
+          if (newGid) {
+            appStore.removeTask(gid);
+            task.gid = newGid;
+            task.status = 'active';
+            task.errorMessage = undefined;
+            appStore.upsertTask(task);
+            this.broadcastSnapshot(true);
+            return true;
+          }
+        } catch {
+          // Fall through to mark status
+        }
+      }
       task.status = 'active';
       appStore.upsertTask(task);
     }
+    this.broadcastSnapshot(this.wsConnected);
     return true;
   }
 
@@ -737,6 +763,7 @@ export class Aria2Controller {
       }
     }
     appStore.save();
+    this.broadcastSnapshot(this.wsConnected);
     return true;
   }
 
@@ -748,6 +775,7 @@ export class Aria2Controller {
       }
     }
     appStore.save();
+    this.broadcastSnapshot(this.wsConnected);
     return true;
   }
 
@@ -773,6 +801,7 @@ export class Aria2Controller {
       }
     }
     appStore.removeTask(gid);
+    this.broadcastSnapshot(this.wsConnected);
     return true;
   }
 
@@ -783,6 +812,7 @@ export class Aria2Controller {
         appStore.removeTask(gid);
       }
     }
+    this.broadcastSnapshot(this.wsConnected);
     return true;
   }
 

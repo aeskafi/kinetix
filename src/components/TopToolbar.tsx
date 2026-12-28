@@ -217,83 +217,16 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
         </button>
       </div>
 
-      {/* Center: High-Density IDM Action Toolbar */}
-      <div className="flex items-center gap-1 lg:gap-1.5">
+      {/* Center: Compact Global Add URL Action (Queue actions live in Queue tab header) */}
+      <div className="flex items-center gap-1.5">
         <button
           onClick={onOpenAddModal}
-          className="flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 active:scale-[0.99] text-white shadow-sm shadow-emerald-900/30 transition"
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 active:scale-[0.99] text-white shadow-sm shadow-emerald-900/30 transition"
           title="Add Direct HTTP URL, Magnet URI, or .torrent (Ctrl+N)"
         >
           <PlusCircle className="w-3.5 h-3.5 shrink-0" />
           <span>Add URL</span>
           <span className="hidden 2xl:inline text-emerald-100/90 font-normal">/ Magnet</span>
-        </button>
-
-        <div className="h-5 w-px bg-[#1f293d] mx-0.5" />
-
-        <div className="flex items-center bg-[#090c12] p-0.5 rounded-lg border border-[#1f293d]">
-          <button
-            onClick={onResumeSelected}
-            disabled={
-              !selectedTask ||
-              selectedTask.status === 'active' ||
-              selectedTask.status === 'complete'
-            }
-            className="flex items-center gap-1 px-2 lg:px-2.5 py-1 rounded-md text-xs font-medium hover:bg-[#161e2e] disabled:opacity-35 disabled:pointer-events-none text-slate-200 transition"
-            title="Resume Selected Transfer (Space)"
-          >
-            <Play className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-            <span className="hidden md:inline">Resume</span>
-          </button>
-
-          <button
-            onClick={onPauseSelected}
-            disabled={!selectedTask || selectedTask.status !== 'active'}
-            className="flex items-center gap-1 px-2 lg:px-2.5 py-1 rounded-md text-xs font-medium hover:bg-[#161e2e] disabled:opacity-35 disabled:pointer-events-none text-slate-200 transition"
-            title="Pause Selected Transfer (Space)"
-          >
-            <Pause className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-            <span className="hidden md:inline">Pause</span>
-          </button>
-        </div>
-
-        <div className="flex items-center bg-[#090c12] p-0.5 rounded-lg border border-[#1f293d]">
-          <button
-            onClick={onResumeAll}
-            className="flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium hover:bg-[#161e2e] text-slate-300 hover:text-white transition"
-            title="Resume All Queued Transfers"
-          >
-            <PlayCircle className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-            <span className="hidden xl:inline">Resume All</span>
-          </button>
-
-          <button
-            onClick={onPauseAll}
-            className="flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium hover:bg-[#161e2e] text-slate-300 hover:text-white transition"
-            title="Pause All Active Transfers"
-          >
-            <PauseCircle className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-            <span className="hidden xl:inline">Pause All</span>
-          </button>
-        </div>
-
-        <button
-          onClick={onRemoveSelected}
-          disabled={!selectedTask}
-          className="flex items-center gap-1 px-2 lg:px-2.5 py-1.5 rounded-lg text-xs font-medium bg-[#141a28] hover:bg-red-950/60 disabled:opacity-35 disabled:pointer-events-none text-slate-200 hover:text-red-300 border border-[#1f293d] hover:border-red-500/40 transition"
-          title="Remove Selected Download"
-        >
-          <Trash2 className="w-3.5 h-3.5 text-red-400 shrink-0" />
-          <span className="hidden lg:inline">Remove</span>
-        </button>
-
-        <button
-          onClick={onOpenFolder}
-          className="flex items-center gap-1 px-2 lg:px-2.5 py-1.5 rounded-lg text-xs font-medium bg-[#141a28] hover:bg-[#1c2538] text-slate-200 border border-[#1f293d] transition"
-          title="Open Target Download Folder"
-        >
-          <FolderOpen className="w-3.5 h-3.5 text-blue-400 shrink-0" />
-          <span className="hidden lg:inline">Folder</span>
         </button>
       </div>
 
