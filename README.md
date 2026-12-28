@@ -20,7 +20,9 @@
 
 ## Download & Installation
 
-Pre-built installers for **Linux** (`.AppImage`, `.deb`, `.tar.gz`), **Windows** (NSIS `.exe`, Portable `.zip`), and **macOS** (Apple Silicon `arm64` & Intel `x64` `.zip` / `.tar.gz`) are published on the [**GitHub Releases**](https://github.com/aeskafi/kinetix/releases) page along with `SHA256SUMS.txt` checksums.
+Pre-built installers for **Linux** (`.AppImage`, `.deb`, `.tar.gz`), **Windows** (NSIS `.exe`, Portable `.zip`), **macOS** (Apple Silicon `arm64` & Intel `x64` `.zip` / `.tar.gz`), and **Android** (`.apk` via Capacitor) are published on the [**GitHub Releases**](https://github.com/aeskafi/kinetix/releases) page along with `SHA256SUMS.txt` checksums.
+
+> **Mobile Setup (Android & iOS):** See [MOBILE.md](./MOBILE.md) for local APK builds, iOS Xcode setup, and the Capacitor mobile architecture.
 
 ---
 
@@ -83,9 +85,15 @@ Open **Repos → Import & Export** to export your customized trackers, providers
 
 ### 5. Anime Hub (`ani-cli` Inspired — `electron/services/anime/`)
 - **Live Anime Catalog & Search:** Browse **Trending**, **Airing Now**, **Most Popular**, **Top Rated**, **Anime Movies**, and genre-filtered search powered by **AniList GraphQL** (no API key required) with automatic **Jikan v4 (MyAnimeList)** fallback.
-- **Episode Browser & Live Stream Resolver:** Matches shows by AniList/MAL ID via **`miruro.cx`** (aligned with `pystardust/ani-cli v5.2.4`), supports **SUB / DUB** switching, quality selection (`best`, `1080p`, `720p`, `480p`, `360p`), HLS `.m3u8` master playlist expansion, and airing countdowns.
-- **Multi-Player & CLI Integration:** Auto-detects `ani-cli`, `mpv`, `vlc`, `ffplay`, `ffmpeg`, `yt-dlp`, and `curl`. Play episodes detached in **`mpv`** / **`vlc`** / **`ffplay`** (passing `Referer`, `Origin`, and subtitle flags), preview in-app with the built-in HTML5 player, launch/copy the exact `ani-cli` command, or install `ani-cli` in one click to `~/.local/bin/ani-cli` on Linux/macOS.
+- **Episode Browser & Live Stream Resolver:** Matches shows by AniList/MAL ID via **`miruro.cx`** (aligned with `pystardust/ani-cli v5.2.4`), auto-resolves Episode 1 (or your last-watched episode), supports **SUB / DUB** switching, quality selection (`best`, `1080p`, `720p`, `480p`, `360p`), HLS `.m3u8` master playlist expansion, and airing countdowns.
+- **Multi-Audio & Auto Multi-Subtitle Streaming:** Extracts all `#EXT-X-MEDIA:TYPE=AUDIO` tracks and embedded subtitle tracks (filtering out image thumbnails), prioritizes languages using your Settings + **OS system locale**, downloads remote subtitles cleanly to a temp folder for `mpv`/`vlc`, and serves a local `127.0.0.1` `/hls-master` loopback proxy for VLC (fixing `Origin` header `403`s and audio/video sync).
+- **Multi-Player & CLI Integration:** Auto-detects `ani-cli`, `mpv`, `vlc`, `ffplay`, `ffmpeg`, `yt-dlp`, and `curl`. Play episodes detached in **`mpv`** / **`vlc`** / **`ffplay`**, preview in-app with the built-in HTML5 player, launch/copy the exact `ani-cli` command, or install `ani-cli` in one click to `~/.local/bin/ani-cli` on Linux/macOS.
 - **Queue & Torrent Handoff + Watch History:** Send direct MP4 streams straight into the `aria2c` download queue, hand off to **Discover** to find high-bitrate MKV torrents with auto FA/EN subtitles, and track progress with the local **Continue Watching** shelf.
+
+### 6. Smart Queue UX & Kinetix Mobile (Android & iOS — Capacitor 7)
+- **Responsive Multi-Select Queue:** Per-row checkboxes + Select All with bulk **Resume / Pause / Remove**, sticky **Actions** column, Queue-scoped **Resume All / Pause All / Folder** buttons with intelligent enabled/disabled counts, instant optimistic updates, and a gentle cross-platform **Web Audio completion chime**.
+- **Discover Online Stream Player:** Stream direct HTTP/FOSS and Real-Debrid-resolved magnet releases directly from **Discover** (in-app HTML5 or `mpv`/`VLC`).
+- **Kinetix Mobile (`android/` & `ios/`):** Built with **Capacitor 7** using a non-destructive platform adapter (`src/platform/`), `CapacitorHttp` native networking (bypasses CORS), `@capacitor/preferences` persistence, and a touch-friendly bottom navigation bar with safe-area support. Full guide in [MOBILE.md](./MOBILE.md).
 
 ---
 
@@ -115,10 +123,16 @@ npm run build
 # Regenerate multi-platform icons from resources/icon-master.png
 npm run generate-icons
 
-# Package installers into release/
+# Package desktop installers into release/
 npm run package:linux   # AppImage, .deb, .tar.gz
 npm run package:win     # NSIS .exe, portable .zip
 npm run package:mac     # Apple Silicon arm64 & Intel x64
+
+# Mobile (Capacitor 7 — Android & iOS)
+npm run build:mobile    # Build web bundle & sync into android/ and ios/
+npm run cap:sync        # Sync dist/ and plugins only
+npm run cap:android     # Open Android project in Android Studio
+npm run cap:ios         # Open iOS project in Xcode (macOS only)
 ```
 
 ---

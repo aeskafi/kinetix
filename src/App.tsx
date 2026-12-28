@@ -34,6 +34,7 @@ import { AboutFeedbackModal } from './components/AboutFeedbackModal';
 import { MediaPreviewModal } from './components/MediaPreviewModal';
 import { RepositoryManagerModal } from './components/RepositoryManagerModal';
 import { LockScreen } from './components/LockScreen';
+import { MobileBottomNav } from './components/MobileBottomNav';
 
 const DEFAULT_SETTINGS: AppSettings = {
   theme: 'dark',
@@ -736,8 +737,28 @@ export const App: React.FC = () => {
           />
         </div>
 
+        {/* Mobile Bottom Navigation Bar (< md screens only) */}
+        <MobileBottomNav
+          activeView={activeView}
+          queueCount={
+            telemetry.tasks.filter(
+              (t) =>
+                t.status === 'active' ||
+                t.status === 'waiting' ||
+                t.status === 'paused'
+            ).length
+          }
+          activeCount={telemetry.activeCount}
+          onViewChange={setActiveView}
+          onOpenRepos={() => setIsRepoModalOpen(true)}
+          onOpenSettings={() => {
+            setSettingsInitialTab('general');
+            setIsSettingsOpen(true);
+          }}
+        />
+
         {/* Compact Desktop Footer Status Bar */}
-        <footer className="min-h-8 py-1 bg-[#0c1018] border-t border-[#1f293d] px-3.5 flex items-center justify-between gap-4 text-[11px] text-slate-400 font-mono shrink-0 overflow-hidden">
+        <footer className="hidden md:flex min-h-8 py-1 bg-[#0c1018] border-t border-[#1f293d] px-3.5 items-center justify-between gap-4 text-[11px] text-slate-400 font-mono shrink-0 overflow-hidden">
           <div className="flex items-center gap-2 min-w-0 flex-1 overflow-hidden">
             <span className="flex items-center gap-1.5 text-slate-300 min-w-0 truncate">
               <HardDrive className="w-3 h-3 text-blue-400 shrink-0" />

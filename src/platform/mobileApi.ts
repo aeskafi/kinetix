@@ -1,0 +1,924 @@
+import { Capacitor, CapacitorHttp } from '@capacitor/core';
+import { Browser } from '@capacitor/browser';
+import { Preferences } from '@capacitor/preferences';
+import type {
+  AddDownloadPayload,
+  AnimeAudioMode,
+  AnimeCategory,
+  AnimeEpisodeListResult,
+  AnimeEpisodeSource,
+  AnimeLaunchCliPayload,
+  AnimeLaunchResult,
+  AnimePlayExternalPayload,
+  AnimeResolvePayload,
+  AnimeStreamResolveResult,
+  AnimeTitleItem,
+  AnimeToolInfo,
+  AppSettings,
+  DiscoverCategory,
+  DownloadTaskItem,
+  KinetixElectronAPI,
+  KinetixRepositoryBundle,
+  MediaPreviewInfo,
+  MediaRelease,
+  MediaSearchItem,
+  MediaType,
+  ProviderEndpointConfig,
+  RepositoryExportOptions,
+  RepositoryImportMode,
+  RepositoryImportResult,
+  RepositorySummary,
+  SavedSubtitleInfo,
+  SecurityStatus,
+  TelemetryBroadcast,
+} from '../types/ipc';
+
+const SETTINGS_KEY = 'kinetix_mobile_settings_v1';
+const REPO_KEY = 'kinetix_mobile_repo_v1';
+const TASKS_KEY = 'kinetix_mobile_tasks_v1';
+
+const ANILIST_ENDPOINT = 'https://graphql.anilist.co';
+const JIKAN_BASE = 'https://api.jikan.moe/v4';
+const MIRURO_BASE = 'https://miruro.cx';
+const CINEMETA_BASE = 'https://v3-cinemeta.strem.io';
+const USER_AGENT =
+  'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36';
+
+const DEFAULT_SETTINGS: AppSettings = {
+  theme: 'dark',
+  uiLanguage: 'en',
+  downloadDir: 'Downloads/Kinetix',
+  maxConnectionsPerServer: 8,
+  splitSegments: 8,
+  globalSpeedLimitKbps: 0,
+  speedLimiterEnabled: false,
+  autoDownloadSubtitles: true,
+  preferredSubtitleLanguages: ['fa', 'en'],
+  autoStreamSubtitles: true,
+  detectSystemSubtitleLanguage: true,
+  streamSubtitleMode: 'multi',
+  preferredAudioLanguage: 'original',
+  shutdownOnComplete: false,
+  realDebridApiKey: '',
+  openSubtitlesApiKey: '',
+  subdlApiKey: '',
+  prowlarrUrl: '',
+  prowlarrApiKey: '',
+};
+
+const EMPTY_REPO: KinetixRepositoryBundle = {
+  schema: 'kinetix-repository-v1',
+  name: 'Mobile Repository',
+  version: '1.0.0',
+  updatedAt: new Date().toISOString(),
+  trackerSubscriptions: [],
+  trackers: [],
+  providers: [],
+  catalogPacks: [],
+  trailerIds: {},
+  bilingualAliases: [],
+};
+
+// ============================================================================
+// Storage Helpers (@capacitor/preferences with localStorage fallback)
+// ============================================================================
+
+async function readJson<T>(key: string, fallback: T): Promise<T> {
+  try {
+    const { value } = await Preferences.get({ key });
+    if (value) return JSON.parse(value) as T;
+  } catch {
+    try {
+      const raw = localStorage.getItem(key);
+      if (raw) return JSON.parse(raw) as T;
+    } catch {
+      // ignore
+    }
+  }
+  return fallback;
+}
+
+async function writeJson(key: string, value: unknown): Promise<void> {
+  const serialized = JSON.stringify(value);
+  try {
+    await Preferences.set({ key, value: serialized });
+  } catch {
+    try {
+      localStorage.setItem(key, serialized);
+    } catch {
+      // ignore
+    }
+  }
+}
+
+// ============================================================================
+// Native HTTP Helper (uses CapacitorHttp on Android/iOS to bypass CORS)
+// ============================================================================
+
+async function httpGetText(
+  url: string,
+  headers: Record<string, string> = {}
+): Promise<string> {
+  if (Capacitor.isNativePlatform()) {
+    const res = await CapacitorHttp.get({
+      url,
+      headers: { 'User-Agent': USER_AGENT, ...headers },
+      responseType: 'text',
+    });
+    if (res.status >= 400) throw new Error(`HTTP ${res.status} from ${url}`);
+    return typeof res.data === 'string' ? res.data : JSON.stringify(res.data);
+  }
+  const res = await fetch(url, { headers });
+  if (!res.ok) throw new Error(`HTTP ${res.status} from ${url}`);
+  return res.text();
+}
+
+async function httpGetJson<T>(
+  url: string,
+  headers: Record<string, string> = {}
+): Promise<T> {
+  if (Capacitor.isNativePlatform()) {
+    const res = await CapacitorHttp.get({
+      url,
+      headers: { Accept: 'application/json', 'User-Agent': USER_AGENT, ...headers },
+    });
+    if (res.status >= 400) throw new Error(`HTTP ${res.status} from ${url}`);
+    return (typeof res.data === 'string' ? JSON.parse(res.data) : res.data) as T;
+  }
+  const res = await fetch(url, { headers: { Accept: 'application/json', ...headers } });
+  if (!res.ok) throw new Error(`HTTP ${res.status} from ${url}`);
+  return (await res.json()) as T;
+}
+
+async function httpPostJson<T>(
+  url: string,
+  body: Record<string, unknown>,
+  headers: Record<string, string> = {}
+): Promise<T> {
+  if (Capacitor.isNativePlatform()) {
+    const res = await CapacitorHttp.post({
+      url,
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...headers },
+      data: body,
+    });
+    if (res.status >= 400) throw new Error(`HTTP ${res.status} from ${url}`);
+    return (typeof res.data === 'string' ? JSON.parse(res.data) : res.data) as T;
+  }
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...headers },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status} from ${url}`);
+  return (await res.json()) as T;
+}
+
+function stripHtml(input?: string | null): string {
+  if (!input) return '';
+  return input
+    .replace(/<br\s*\/?>/gi, ' ')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&amp;/g, '&')
+    .replace(/&quot;/g, '"')
+    .replace(/&#0?39;/g, "'")
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function buildRepoSummary(repo: KinetixRepositoryBundle): RepositorySummary {
+  const totalCatalogItems = repo.catalogPacks.reduce((s, p) => s + p.items.length, 0);
+  return {
+    totalTrackers: repo.trackers.length,
+    enabledTrackers: repo.trackers.filter((t) => t.enabled).length,
+    totalProviders: repo.providers.length,
+    enabledProviders: repo.providers.filter((p) => p.enabled).length,
+    totalCatalogPacks: repo.catalogPacks.length,
+    enabledCatalogPacks: repo.catalogPacks.filter((p) => p.enabled).length,
+    totalCatalogItems,
+    isEmpty:
+      repo.trackers.length === 0 &&
+      repo.providers.length === 0 &&
+      totalCatalogItems === 0,
+    updatedAt: repo.updatedAt,
+  };
+}
+
+// ============================================================================
+// Pure AniList / Jikan / Miruro helpers for mobile
+// ============================================================================
+
+const ANILIST_QUERY = `
+  query ($page: Int, $perPage: Int, $sort: [MediaSort], $status: MediaStatus, $format: MediaFormat, $genre: String, $search: String) {
+    Page(page: $page, perPage: $perPage) {
+      media(type: ANIME, isAdult: false, sort: $sort, status: $status, format: $format, genre: $genre, search: $search) {
+        id idMal
+        title { english romaji native }
+        season seasonYear status format episodes duration averageScore genres
+        description(asHtml: false)
+        coverImage { extraLarge large }
+        bannerImage
+        trailer { id site }
+        nextAiringEpisode { episode airingAt }
+        studios(isMain: true) { nodes { name } }
+      }
+    }
+  }
+`;
+
+function mapAniList(raw: any): AnimeTitleItem {
+  return {
+    id: `anilist:${raw.id}`,
+    anilistId: raw.id,
+    malId: raw.idMal,
+    title: raw.title?.english || raw.title?.romaji || raw.title?.native || `Anime #${raw.id}`,
+    romajiTitle: raw.title?.romaji || undefined,
+    nativeTitle: raw.title?.native || undefined,
+    year: raw.seasonYear || 0,
+    season: raw.season || undefined,
+    status: raw.status || 'UNKNOWN',
+    format: raw.format || 'TV',
+    episodes: raw.episodes ?? null,
+    nextAiringEpisode: raw.nextAiringEpisode ?? null,
+    rating: raw.averageScore ? Number((raw.averageScore / 10).toFixed(1)) : 0,
+    duration: raw.duration || undefined,
+    genres: raw.genres || [],
+    studios: (raw.studios?.nodes || []).map((n: any) => n.name).filter(Boolean),
+    synopsis: stripHtml(raw.description) || 'No synopsis available.',
+    posterUrl: raw.coverImage?.extraLarge || raw.coverImage?.large || '',
+    bannerUrl: raw.bannerImage || undefined,
+    trailerYoutubeId:
+      raw.trailer?.site === 'youtube' && raw.trailer.id ? raw.trailer.id : undefined,
+    source: 'AniList',
+  };
+}
+
+function parseMiruroSearch(html: string) {
+  const startIdx = html.indexOf('items:[');
+  if (startIdx === -1) return [];
+  const endIdx = html.indexOf('],entityItems:', startIdx);
+  const slice =
+    endIdx !== -1 ? html.slice(startIdx + 7, endIdx) : html.slice(startIdx + 7, startIdx + 80000);
+  return slice
+    .split(/\},\s*\{id:"/)
+    .map((c, idx) => (idx === 0 ? c : `{id:"${c}`))
+    .map((chunk) => {
+      const id = chunk.match(/id:"([^"]+)"/)?.[1];
+      if (!id) return null;
+      return {
+        id,
+        english: chunk.match(/english:"([^"]+)"/)?.[1],
+        romaji: chunk.match(/romaji:"([^"]+)"/)?.[1],
+        anilistId: chunk.match(/anilist:\["([^"]+)"\]/)?.[1],
+        malId: chunk.match(/mal:\["([^"]+)"\]/)?.[1],
+        subCount: parseInt(chunk.match(/sub:(\d+)/)?.[1] || '0', 10),
+        dubCount: parseInt(chunk.match(/dub:(\d+)/)?.[1] || '0', 10),
+        totalCount: parseInt(chunk.match(/episode_count:(\d+)/)?.[1] || '0', 10),
+      };
+    })
+    .filter(Boolean) as Array<{
+    id: string;
+    english?: string;
+    romaji?: string;
+    anilistId?: string;
+    malId?: string;
+    subCount: number;
+    dubCount: number;
+    totalCount: number;
+  }>;
+}
+
+function parseMiruroEpisodes(html: string): string[] {
+  const nums = new Set<string>();
+  const re = /(?:[,{;]number:|[.]number=)(\d+(?:\.\d+)?)/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(html)) !== null) nums.add(m[1]);
+  return Array.from(nums).sort((a, b) => parseFloat(a) - parseFloat(b));
+}
+
+function parseMiruroTracks(html: string, audio: AnimeAudioMode): AnimeEpisodeSource[] {
+  const tracksIdx = html.indexOf('tracks:[');
+  if (tracksIdx === -1) return [];
+  const configIdx = html.indexOf('],config:', tracksIdx);
+  const slice =
+    configIdx !== -1
+      ? html.slice(tracksIdx + 8, configIdx)
+      : html.slice(tracksIdx + 8, tracksIdx + 120000);
+  const blocks = slice.split(/\{track:"/).slice(1).map((b) => `{track:"${b}`);
+  const wanted = audio === 'dub' ? ['dub'] : ['ssub', 'sub'];
+  const out: AnimeEpisodeSource[] = [];
+
+  for (const kind of wanted) {
+    const block = blocks.find((b) => b.startsWith(`{track:"${kind}"`));
+    if (!block) continue;
+    const provs = block.split(/\{provider:"/).slice(1).map((p) => `{provider:"${p}`);
+    for (const prov of provs) {
+      const provName = prov.match(/^\{provider:"([^"]+)"/)?.[1] || 'miruro';
+      const srvs = prov.split(/\{server:"/).slice(1).map((s) => `{server:"${s}`);
+      for (const srv of srvs) {
+        const srvName = srv.match(/^\{server:"([^"]+)"/)?.[1] || provName;
+        const referer = srv.match(/Referer:"([^"]+)"/)?.[1];
+        const origin =
+          srv.match(/Origin:"([^"]+)"/)?.[1] ||
+          (referer ? referer.match(/^(https?:\/\/[^/]+)/)?.[1] : undefined);
+        const streamsMatch = srv.match(/streams:\[([^\]]*)\]/);
+        if (!streamsMatch) continue;
+        const stObjs = streamsMatch[1]
+          .split(/\},\{url:"/)
+          .map((s, idx) => (idx === 0 ? s : `{url:"${s}`));
+        for (const st of stObjs) {
+          const url = st.match(/url:"([^"]+)"/)?.[1];
+          if (!url || !/^https?:\/\//i.test(url)) continue;
+          const fmt = (st.match(/format:"([^"]+)"/)?.[1] || '').toLowerCase();
+          const type: 'hls' | 'mp4' | 'embed' =
+            fmt.includes('hls') || /\.m3u8(\?|$)/i.test(url)
+              ? 'hls'
+              : fmt.includes('mp4') || /\.mp4(\?|$)/i.test(url)
+              ? 'mp4'
+              : 'embed';
+          out.push({
+            provider: `${provName} • ${srvName}`,
+            url,
+            quality: st.match(/quality:"([^"]+)"/)?.[1] || (type === 'hls' ? 'HLS Auto' : 'Auto'),
+            type,
+            referer,
+            origin,
+            audio,
+          });
+        }
+      }
+    }
+    if (out.length > 0) break;
+  }
+  return out;
+}
+
+// ============================================================================
+// Mobile Platform API Factory
+// ============================================================================
+
+export function createMobileKinetixApi(): KinetixElectronAPI {
+  const telemetrySubs = new Set<(data: TelemetryBroadcast) => void>();
+
+  const getTasks = async (): Promise<DownloadTaskItem[]> => {
+    return readJson<DownloadTaskItem[]>(TASKS_KEY, []);
+  };
+
+  const buildSnapshot = (tasks: DownloadTaskItem[]): TelemetryBroadcast => ({
+    tasks,
+    globalDownloadSpeed: 0,
+    globalUploadSpeed: 0,
+    activeCount: tasks.filter((t) => t.status === 'active').length,
+    waitingCount: tasks.filter((t) => t.status === 'waiting' || t.status === 'paused').length,
+    stoppedCount: tasks.filter((t) => t.status === 'complete' || t.status === 'removed').length,
+    aria2Connected: true,
+  });
+
+  const emitTasks = (tasks: DownloadTaskItem[]) => {
+    const snap = buildSnapshot(tasks);
+    for (const cb of telemetrySubs) cb(snap);
+  };
+
+  const mobileSecurityStatus = async (): Promise<SecurityStatus> => {
+    const s = await readJson<AppSettings>(SETTINGS_KEY, DEFAULT_SETTINGS);
+    return {
+      enabled: false,
+      locked: false,
+      primaryMethod: 'PIN',
+      hasPin: false,
+      pinLength: 4,
+      hasPattern: false,
+      hasPassword: false,
+      biometricEnabled: false,
+      biometric: {
+        available: Capacitor.isNativePlatform(),
+        label: Capacitor.getPlatform() === 'ios' ? 'Face ID / Touch ID' : 'Biometric',
+        platform: Capacitor.getPlatform(),
+      },
+      autoLockMinutes: 0,
+      lockOnMinimize: false,
+      lockOnSystemSleep: false,
+      keepDownloadsActiveWhenLocked: true,
+      vaultEncrypted: false,
+      vaultMethods: [],
+      safeStorageAvailable: false,
+      failedAttempts: 0,
+      lockedUntilIso: null,
+      uiLanguage: s.uiLanguage || 'en',
+      theme: s.theme || 'dark',
+    };
+  };
+
+  const discoverCinemeta = async (category: DiscoverCategory): Promise<MediaSearchItem[]> => {
+    const type = category === 'series' ? 'series' : 'movie';
+    try {
+      const data = await httpGetJson<{ metas?: any[] }>(
+        `${CINEMETA_BASE}/catalog/${type}/top.json`
+      );
+      return (data.metas || []).slice(0, 20).map((m) => ({
+        id: m.id,
+        imdbId: m.id,
+        title: m.name || 'Untitled',
+        year: parseInt(String(m.releaseInfo || m.year || '0'), 10) || 0,
+        type: type as MediaType,
+        rating: parseFloat(String(m.imdbRating || '0')) || 0,
+        posterUrl: m.poster || '',
+        backdropUrl: m.background || undefined,
+        synopsis: m.description || '',
+        genres: m.genres || [],
+        releases: [],
+        needsReleaseFetch: true,
+      }));
+    } catch {
+      return [];
+    }
+  };
+
+  return {
+    addDownload: async (payload: AddDownloadPayload) => {
+      const tasks = await getTasks();
+      const task: DownloadTaskItem = {
+        gid: `mob-${Date.now()}`,
+        fileName: payload.fileName || payload.urlOrMagnet.split('/').pop() || 'download',
+        filePath: payload.urlOrMagnet,
+        targetDir: payload.targetDir || 'Downloads/Kinetix',
+        type: payload.urlOrMagnet.startsWith('magnet:') ? 'TORRENT' : 'HTTP',
+        status: 'waiting',
+        totalLength: payload.totalSizeHint || 0,
+        completedLength: 0,
+        progress: 0,
+        downloadSpeed: 0,
+        uploadSpeed: 0,
+        etaSeconds: 0,
+        connections: 0,
+        numSeeders: 0,
+        bitfield: '',
+        chunks: [],
+        speedHistory: [],
+        peers: [],
+        trackers: [],
+        imdbId: payload.imdbId,
+        releaseTitle: payload.releaseTitle,
+        autoSubtitles: Boolean(payload.autoSubtitles),
+        subtitleLanguages: payload.subtitleLanguages || ['en'],
+        subtitleStatus: 'Mobile Queue',
+        savedSubtitles: [],
+        addedAt: Date.now(),
+        sourceUrl: payload.urlOrMagnet,
+      };
+      const next = [task, ...tasks];
+      await writeJson(TASKS_KEY, next);
+      emitTasks(next);
+      return task;
+    },
+    pauseDownload: async (gid) => {
+      const next = (await getTasks()).map((t) =>
+        t.gid === gid ? { ...t, status: 'paused' as const, downloadSpeed: 0 } : t
+      );
+      await writeJson(TASKS_KEY, next);
+      emitTasks(next);
+      return true;
+    },
+    resumeDownload: async (gid) => {
+      const next = (await getTasks()).map((t) =>
+        t.gid === gid ? { ...t, status: 'waiting' as const } : t
+      );
+      await writeJson(TASKS_KEY, next);
+      emitTasks(next);
+      return true;
+    },
+    pauseAllDownloads: async () => {
+      const next = (await getTasks()).map((t) =>
+        t.status === 'active' || t.status === 'waiting'
+          ? { ...t, status: 'paused' as const, downloadSpeed: 0 }
+          : t
+      );
+      await writeJson(TASKS_KEY, next);
+      emitTasks(next);
+      return true;
+    },
+    resumeAllDownloads: async () => {
+      const next = (await getTasks()).map((t) =>
+        t.status === 'paused' ? { ...t, status: 'waiting' as const } : t
+      );
+      await writeJson(TASKS_KEY, next);
+      emitTasks(next);
+      return true;
+    },
+    removeDownload: async (gid) => {
+      const next = (await getTasks()).filter((t) => t.gid !== gid);
+      await writeJson(TASKS_KEY, next);
+      emitTasks(next);
+      return true;
+    },
+    clearCompletedDownloads: async () => {
+      const next = (await getTasks()).filter((t) => t.status !== 'complete');
+      await writeJson(TASKS_KEY, next);
+      emitTasks(next);
+      return true;
+    },
+    setSpeedLimit: async () => true,
+    getDownloads: async () => buildSnapshot(await getTasks()),
+
+    searchMedia: async (query: string) => {
+      try {
+        const data = await httpGetJson<{ metas?: any[] }>(
+          `${CINEMETA_BASE}/catalog/movie/top/search=${encodeURIComponent(query)}.json`
+        );
+        return (data.metas || []).slice(0, 20).map((m) => ({
+          id: m.id,
+          imdbId: m.id,
+          title: m.name || 'Untitled',
+          year: parseInt(String(m.releaseInfo || m.year || '0'), 10) || 0,
+          type: (m.type === 'series' ? 'series' : 'movie') as MediaType,
+          rating: parseFloat(String(m.imdbRating || '0')) || 0,
+          posterUrl: m.poster || '',
+          synopsis: m.description || '',
+          genres: m.genres || [],
+          releases: [],
+          needsReleaseFetch: true,
+        }));
+      } catch {
+        return [];
+      }
+    },
+    discoverMedia: async (category = 'trending') => discoverCinemeta(category),
+    fetchMediaReleases: async () => [] as MediaRelease[],
+    fetchEpisodeReleases: async () => [] as MediaRelease[],
+    getMediaPreview: async (item: MediaSearchItem): Promise<MediaPreviewInfo> => ({
+      imdbId: item.imdbId,
+      title: item.title,
+      nativeTitle: item.nativeTitle,
+      year: item.year,
+      rating: item.rating,
+      runtime: item.runtime,
+      director: item.director,
+      cast: item.cast || [],
+      genres: item.genres,
+      synopsis: item.synopsis,
+      posterUrl: item.posterUrl,
+      backdropUrl: item.backdropUrl,
+      trailers: item.trailerYoutubeId
+        ? [{ title: 'Official Trailer', youtubeId: item.trailerYoutubeId, type: 'youtube' }]
+        : [],
+      license: item.license,
+      totalSeasons: item.totalSeasons,
+    }),
+    probeDirectUrl: async (url: string) => ({
+      url,
+      filename: url.split('/').pop() || 'file',
+      sizeBytes: 0,
+      sizeFormatted: 'Unknown',
+      contentType: 'application/octet-stream',
+      acceptRanges: true,
+      isMagnet: url.startsWith('magnet:'),
+      isTorrent: /\.torrent(\?|$)/i.test(url),
+    }),
+    resolveRealDebrid: async () => {
+      throw new Error('Configure Real-Debrid on desktop or use direct HTTP links on mobile.');
+    },
+
+    searchSubtitles: async () => [],
+    downloadSubtitle: async (): Promise<SavedSubtitleInfo> => {
+      throw new Error('Side-by-side subtitle saving is handled by the desktop engine.');
+    },
+
+    getSettings: async () => readJson<AppSettings>(SETTINGS_KEY, DEFAULT_SETTINGS),
+    updateSettings: async (partial) => {
+      const current = await readJson<AppSettings>(SETTINGS_KEY, DEFAULT_SETTINGS);
+      const next = { ...current, ...partial };
+      await writeJson(SETTINGS_KEY, next);
+      return next;
+    },
+    openFolder: async () => false,
+    selectFolder: async () => null,
+    openExternal: async (url: string) => {
+      try {
+        if (Capacitor.isNativePlatform()) {
+          await Browser.open({ url });
+        } else {
+          window.open(url, '_blank', 'noopener,noreferrer');
+        }
+        return true;
+      } catch {
+        return false;
+      }
+    },
+
+    getRepository: async () => readJson<KinetixRepositoryBundle>(REPO_KEY, EMPTY_REPO),
+    getRepositorySummary: async () =>
+      buildRepoSummary(await readJson<KinetixRepositoryBundle>(REPO_KEY, EMPTY_REPO)),
+    importRepositoryText: async (raw: string, mode: RepositoryImportMode) => {
+      const parsed = JSON.parse(raw) as KinetixRepositoryBundle;
+      const current = await readJson<KinetixRepositoryBundle>(REPO_KEY, EMPTY_REPO);
+      const next: KinetixRepositoryBundle =
+        mode === 'replace'
+          ? parsed
+          : {
+              ...current,
+              updatedAt: new Date().toISOString(),
+              trackers: [...current.trackers, ...(parsed.trackers || [])],
+              providers: [...current.providers, ...(parsed.providers || [])],
+              catalogPacks: [...current.catalogPacks, ...(parsed.catalogPacks || [])],
+            };
+      await writeJson(REPO_KEY, next);
+      const summary = buildRepoSummary(next);
+      const res: RepositoryImportResult = {
+        addedTrackers: parsed.trackers?.length || 0,
+        addedProviders: parsed.providers?.length || 0,
+        addedCatalogPacks: parsed.catalogPacks?.length || 0,
+        addedCatalogItems: (parsed.catalogPacks || []).reduce((s, p) => s + p.items.length, 0),
+        formatDetected: 'kinetix-json',
+        summary,
+      };
+      return res;
+    },
+    importRepositoryFromFile: async () => null,
+    importRepositoryFromUrl: async (url: string, mode: RepositoryImportMode) => {
+      const text = await httpGetText(url);
+      const api = createMobileKinetixApi();
+      return api.importRepositoryText(text, mode, url);
+    },
+    exportRepositoryToFile: async () => null,
+    exportRepositoryText: async (_opts: RepositoryExportOptions) =>
+      JSON.stringify(await readJson<KinetixRepositoryBundle>(REPO_KEY, EMPTY_REPO), null, 2),
+    addTracker: async (url: string, source?: string) => {
+      const repo = await readJson<KinetixRepositoryBundle>(REPO_KEY, EMPTY_REPO);
+      repo.trackers.push({ url, enabled: true, source });
+      await writeJson(REPO_KEY, repo);
+      return repo;
+    },
+    toggleTracker: async (url: string, enabled: boolean) => {
+      const repo = await readJson<KinetixRepositoryBundle>(REPO_KEY, EMPTY_REPO);
+      repo.trackers = repo.trackers.map((t) => (t.url === url ? { ...t, enabled } : t));
+      await writeJson(REPO_KEY, repo);
+      return repo;
+    },
+    removeTracker: async (url: string) => {
+      const repo = await readJson<KinetixRepositoryBundle>(REPO_KEY, EMPTY_REPO);
+      repo.trackers = repo.trackers.filter((t) => t.url !== url);
+      await writeJson(REPO_KEY, repo);
+      return repo;
+    },
+    syncTrackerSubscription: async () => ({
+      addedTrackers: 0,
+      addedProviders: 0,
+      addedCatalogPacks: 0,
+      addedCatalogItems: 0,
+      formatDetected: 'tracker-list',
+      summary: buildRepoSummary(await readJson<KinetixRepositoryBundle>(REPO_KEY, EMPTY_REPO)),
+    }),
+    upsertProvider: async (provider: ProviderEndpointConfig) => {
+      const repo = await readJson<KinetixRepositoryBundle>(REPO_KEY, EMPTY_REPO);
+      repo.providers = [...repo.providers.filter((p) => p.id !== provider.id), provider];
+      await writeJson(REPO_KEY, repo);
+      return repo;
+    },
+    toggleProvider: async (id: string, enabled: boolean) => {
+      const repo = await readJson<KinetixRepositoryBundle>(REPO_KEY, EMPTY_REPO);
+      repo.providers = repo.providers.map((p) => (p.id === id ? { ...p, enabled } : p));
+      await writeJson(REPO_KEY, repo);
+      return repo;
+    },
+    removeProvider: async (id: string) => {
+      const repo = await readJson<KinetixRepositoryBundle>(REPO_KEY, EMPTY_REPO);
+      repo.providers = repo.providers.filter((p) => p.id !== id);
+      await writeJson(REPO_KEY, repo);
+      return repo;
+    },
+    toggleCatalogPack: async (id: string, enabled: boolean) => {
+      const repo = await readJson<KinetixRepositoryBundle>(REPO_KEY, EMPTY_REPO);
+      repo.catalogPacks = repo.catalogPacks.map((p) => (p.id === id ? { ...p, enabled } : p));
+      await writeJson(REPO_KEY, repo);
+      return repo;
+    },
+    removeCatalogPack: async (id: string) => {
+      const repo = await readJson<KinetixRepositoryBundle>(REPO_KEY, EMPTY_REPO);
+      repo.catalogPacks = repo.catalogPacks.filter((p) => p.id !== id);
+      await writeJson(REPO_KEY, repo);
+      return repo;
+    },
+    addCustomCatalogItem: async (packId: string, item: MediaSearchItem) => {
+      const repo = await readJson<KinetixRepositoryBundle>(REPO_KEY, EMPTY_REPO);
+      repo.catalogPacks = repo.catalogPacks.map((p) =>
+        p.id === packId ? { ...p, items: [...p.items, item] } : p
+      );
+      await writeJson(REPO_KEY, repo);
+      return repo;
+    },
+    clearRepository: async () => {
+      await writeJson(REPO_KEY, EMPTY_REPO);
+      return EMPTY_REPO;
+    },
+
+    security: {
+      getStatus: mobileSecurityStatus,
+      setPin: mobileSecurityStatus,
+      removePin: mobileSecurityStatus,
+      setPattern: mobileSecurityStatus,
+      removePattern: mobileSecurityStatus,
+      setPassword: mobileSecurityStatus,
+      removePassword: mobileSecurityStatus,
+      updatePolicy: mobileSecurityStatus,
+      setVaultEncrypted: mobileSecurityStatus,
+      disableLock: mobileSecurityStatus,
+      lockNow: mobileSecurityStatus,
+      unlock: async () => ({ ok: true, failedAttempts: 0, lockedUntilIso: null }),
+      unlockBiometric: async () => ({ ok: true, failedAttempts: 0, lockedUntilIso: null }),
+      testBiometric: async () => ({ ok: false, error: 'Use device lock on mobile preview.' }),
+      notifyActivity: async () => {},
+    },
+
+    onTelemetryUpdate: (cb) => {
+      telemetrySubs.add(cb);
+      return () => telemetrySubs.delete(cb);
+    },
+    onLockStateChanged: () => () => {},
+
+    anime: {
+      detectTools: async (): Promise<AnimeToolInfo> => ({
+        aniCli: false,
+        mpv: false,
+        vlc: false,
+        ffplay: false,
+        ffmpeg: false,
+        ytDlp: false,
+        curl: false,
+        platform: Capacitor.getPlatform(),
+      }),
+      discover: async (category: AnimeCategory = 'trending', genre?: string) => {
+        const variables: Record<string, unknown> = { page: 1, perPage: 24 };
+        if (category === 'trending') variables.sort = ['TRENDING_DESC', 'POPULARITY_DESC'];
+        else if (category === 'popular') variables.sort = ['POPULARITY_DESC'];
+        else if (category === 'airing') {
+          variables.sort = ['TRENDING_DESC', 'POPULARITY_DESC'];
+          variables.status = 'RELEASING';
+        } else if (category === 'top') variables.sort = ['SCORE_DESC', 'POPULARITY_DESC'];
+        else if (category === 'movies') {
+          variables.sort = ['POPULARITY_DESC'];
+          variables.format = 'MOVIE';
+        }
+        if (genre && genre !== 'All') variables.genre = genre;
+        try {
+          const resp = await httpPostJson<{ data?: { Page?: { media?: any[] } } }>(
+            ANILIST_ENDPOINT,
+            { query: ANILIST_QUERY, variables }
+          );
+          return (resp.data?.Page?.media || []).map(mapAniList);
+        } catch {
+          try {
+            const jikan = await httpGetJson<{ data?: any[] }>(
+              `${JIKAN_BASE}/top/anime?limit=24&sfw=true`
+            );
+            return (jikan.data || []).map((r) => ({
+              id: `mal:${r.mal_id}`,
+              malId: r.mal_id,
+              title: r.title_english || r.title,
+              romajiTitle: r.title,
+              nativeTitle: r.title_japanese,
+              year: r.year || 0,
+              status: r.status?.toUpperCase().includes('AIRING') ? 'RELEASING' : 'FINISHED',
+              format: (r.type || 'TV').toUpperCase(),
+              episodes: r.episodes ?? null,
+              rating: r.score || 0,
+              genres: (r.genres || []).map((g: any) => g.name),
+              studios: (r.studios || []).map((s: any) => s.name),
+              synopsis: stripHtml(r.synopsis),
+              posterUrl: r.images?.jpg?.large_image_url || r.images?.jpg?.image_url || '',
+              source: 'Jikan' as const,
+            }));
+          } catch {
+            return [];
+          }
+        }
+      },
+      search: async (query: string, genre?: string) => {
+        const variables: Record<string, unknown> = {
+          page: 1,
+          perPage: 24,
+          search: query.trim(),
+          sort: ['SEARCH_MATCH', 'POPULARITY_DESC'],
+        };
+        if (genre && genre !== 'All') variables.genre = genre;
+        try {
+          const resp = await httpPostJson<{ data?: { Page?: { media?: any[] } } }>(
+            ANILIST_ENDPOINT,
+            { query: ANILIST_QUERY, variables }
+          );
+          return (resp.data?.Page?.media || []).map(mapAniList);
+        } catch {
+          return [];
+        }
+      },
+      getEpisodes: async (
+        title: string,
+        totalEpisodesHint?: number | null,
+        anilistId?: number,
+        malId?: number
+      ): Promise<AnimeEpisodeListResult> => {
+        try {
+          const html = await httpGetText(
+            `${MIRURO_BASE}/search?q=${encodeURIComponent(title)}`
+          );
+          const shows = parseMiruroSearch(html);
+          const match =
+            (anilistId && shows.find((s) => s.anilistId === String(anilistId))) ||
+            (malId && shows.find((s) => s.malId === String(malId))) ||
+            shows[0];
+          if (match) {
+            const watchHtml = await httpGetText(`${MIRURO_BASE}/watch/${match.id}/x?ep=1`);
+            let eps = parseMiruroEpisodes(watchHtml);
+            if (eps.length === 0 && match.totalCount > 0) {
+              eps = Array.from({ length: match.totalCount }, (_, i) => String(i + 1));
+            }
+            return {
+              showId: match.id,
+              showTitle: match.english || match.romaji || title,
+              availableSub: eps,
+              availableDub: match.dubCount > 0 ? eps.slice(0, match.dubCount) : [],
+              source: 'Miruro',
+            };
+          }
+        } catch {
+          // fallback below
+        }
+        const count = Math.min(Math.max(totalEpisodesHint || 12, 1), 500);
+        const generated = Array.from({ length: count }, (_, i) => String(i + 1));
+        return {
+          showId: '',
+          showTitle: title,
+          availableSub: generated,
+          availableDub: generated,
+          source: 'Generated',
+        };
+      },
+      resolveStreams: async (
+        payload: AnimeResolvePayload
+      ): Promise<AnimeStreamResolveResult> => {
+        let showId = payload.showId || '';
+        try {
+          if (!showId) {
+            const html = await httpGetText(
+              `${MIRURO_BASE}/search?q=${encodeURIComponent(payload.title)}`
+            );
+            const shows = parseMiruroSearch(html);
+            const match =
+              (payload.anilistId &&
+                shows.find((s) => s.anilistId === String(payload.anilistId))) ||
+              shows[0];
+            if (match) showId = match.id;
+          }
+          if (!showId) {
+            return {
+              showId: '',
+              episode: payload.episode,
+              audio: payload.audio,
+              sources: [],
+              cliCommand: '',
+              note: 'No mobile streams found for this title.',
+            };
+          }
+          const watchHtml = await httpGetText(
+            `${MIRURO_BASE}/watch/${showId}/x?ep=${encodeURIComponent(payload.episode)}`
+          );
+          const sources = parseMiruroTracks(watchHtml, payload.audio);
+          return {
+            showId,
+            episode: payload.episode,
+            audio: payload.audio,
+            sources,
+            cliCommand: '',
+          };
+        } catch {
+          return {
+            showId,
+            episode: payload.episode,
+            audio: payload.audio,
+            sources: [],
+            cliCommand: '',
+            note: 'Could not reach upstream mobile stream index.',
+          };
+        }
+      },
+      playExternal: async (payload: AnimePlayExternalPayload): Promise<AnimeLaunchResult> => {
+        try {
+          if (Capacitor.isNativePlatform()) {
+            await Browser.open({ url: payload.url });
+          } else {
+            window.open(payload.url, '_blank', 'noopener,noreferrer');
+          }
+          return { ok: true, message: 'Opened stream externally.' };
+        } catch {
+          return { ok: false, message: 'Could not open external player.' };
+        }
+      },
+      launchAniCli: async (_payload: AnimeLaunchCliPayload): Promise<AnimeLaunchResult> => ({
+        ok: false,
+        message: 'ani-cli is only available on Desktop Linux/macOS.',
+      }),
+      installAniCli: async (): Promise<AnimeLaunchResult> => ({
+        ok: false,
+        message: 'ani-cli is only available on Desktop Linux/macOS.',
+      }),
+    },
+  };
+}
