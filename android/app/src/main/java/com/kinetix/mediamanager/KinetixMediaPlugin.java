@@ -16,11 +16,15 @@ import org.libtorrent4j.AddTorrentParams;
 import org.libtorrent4j.ErrorCode;
 import org.libtorrent4j.SessionHandle;
 import org.libtorrent4j.SessionManager;
+import org.libtorrent4j.SessionParams;
+import org.libtorrent4j.SettingsPack;
 import org.libtorrent4j.Sha1Hash;
+import org.libtorrent4j.StorageMode;
 import org.libtorrent4j.TorrentFlags;
 import org.libtorrent4j.TorrentHandle;
 import org.libtorrent4j.TorrentStatus;
 import org.libtorrent4j.swig.error_code;
+import org.libtorrent4j.swig.session_params;
 
 import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
@@ -54,18 +58,37 @@ public class KinetixMediaPlugin extends Plugin {
     private final ExecutorService executor = Executors.newCachedThreadPool();
 
     // Embedded standalone BitTorrent engine (libtorrent4j)
+    private final Object sessionLock = new Object();
     private SessionManager torrentSession;
+    private SessionHandle torrentSessionHandle;
     private final Map<String, Sha1Hash> gidToInfoHash = new ConcurrentHashMap<>();
     private final Map<String, String> gidToSaveDir = new ConcurrentHashMap<>();
 
-    private synchronized SessionManager ensureTorrentSession() {
-        if (torrentSession == null) {
-            torrentSession = new SessionManager();
-            torrentSession.start();
-        } else if (!torrentSession.isRunning()) {
-            torrentSession.start();
+    private SessionManager ensureTorrentSession() {
+        synchronized (sessionLock) {
+            if (torrentSession == null || !torrentSession.isRunning()) {
+                // Use POSIX disk I/O instead of mmap_disk_io to prevent SIGBUS/SIGSEGV
+                // crashes on Android 11-15 Scoped Storage / FUSE filesystems when
+                // writing the first bytes after metadata resolution.
+                session_params sp = new session_params();
+                sp.set_posix_disk_io_constructor();
+                SessionParams sessionParams = new SessionParams(sp);
+
+                SettingsPack settings = SettingsPack.defaultSettings();
+                settings.activeDownloads(3);
+                settings.activeSeeds(1);
+                settings.connectionsLimit(100);
+                settings.maxQueuedDiskBytes(4 * 1024 * 1024);
+                settings.setEnableDht(true);
+                settings.setEnableLsd(false);
+                sessionParams.setSettings(settings);
+
+                torrentSession = new SessionManager();
+                torrentSession.start(sessionParams);
+                torrentSessionHandle = new SessionHandle(torrentSession.swig());
+            }
+            return torrentSession;
         }
-        return torrentSession;
     }
 
     private File getTorrentDownloadDir() {
@@ -102,8 +125,10 @@ public class KinetixMediaPlugin extends Plugin {
     }
 
     private String buildProxyUrl(String target, String ref, String org) throws Exception {
+        String lower = target.toLowerCase();
+        String path = lower.contains(".m3u8") ? "/hls/playlist.m3u8" : "/hls/seg.ts";
         StringBuilder sb = new StringBuilder();
-        sb.append("http://127.0.0.1:").append(proxyPort).append("/hls?url=")
+        sb.append("http://127.0.0.1:").append(proxyPort).append(path).append("?url=")
                 .append(URLEncoder.encode(target, "UTF-8"));
         if (ref != null && !ref.isEmpty()) {
             sb.append("&ref=").append(URLEncoder.encode(ref, "UTF-8"));
@@ -112,6 +137,30 @@ public class KinetixMediaPlugin extends Plugin {
             sb.append("&org=").append(URLEncoder.encode(org, "UTF-8"));
         }
         return sb.toString();
+    }
+
+    private Map<String, String> unwrapProxyUrl(String url, String ref, String org) {
+        Map<String, String> out = new HashMap<>();
+        out.put("url", url);
+        out.put("ref", ref != null ? ref : "");
+        out.put("org", org != null ? org : "");
+        if (url != null && url.startsWith("http://127.0.0.1:")) {
+            int qIdx = url.indexOf('?');
+            if (qIdx >= 0) {
+                Map<String, String> inner = parseQuery(url.substring(qIdx + 1));
+                String innerUrl = inner.get("url");
+                if (innerUrl != null && (innerUrl.startsWith("http://") || innerUrl.startsWith("https://"))) {
+                    out.put("url", innerUrl);
+                    if (out.get("ref").isEmpty() && inner.get("ref") != null) {
+                        out.put("ref", inner.get("ref"));
+                    }
+                    if (out.get("org").isEmpty() && inner.get("org") != null) {
+                        out.put("org", inner.get("org"));
+                    }
+                }
+            }
+        }
+        return out;
     }
 
     private String resolveUri(String uri, String baseUrl) {
@@ -245,77 +294,159 @@ public class KinetixMediaPlugin extends Plugin {
                 return;
             }
 
-            HttpURLConnection conn = (HttpURLConnection) new URL(target).openConnection();
-            conn.setInstanceFollowRedirects(true);
-            conn.setConnectTimeout(15000);
-            conn.setReadTimeout(30000);
-            conn.setRequestProperty("User-Agent", USER_AGENT);
-            if (ref != null && !ref.isEmpty()) conn.setRequestProperty("Referer", ref);
-            if (org != null && !org.isEmpty()) conn.setRequestProperty("Origin", org);
-            if (rangeHeader != null && !rangeHeader.isEmpty()) {
-                conn.setRequestProperty("Range", rangeHeader);
-            }
+            HttpURLConnection conn = null;
+            try {
+                conn = (HttpURLConnection) new URL(target).openConnection();
+                conn.setInstanceFollowRedirects(true);
+                conn.setConnectTimeout(15000);
+                conn.setReadTimeout(30000);
+                if ("HEAD".equalsIgnoreCase(method)) {
+                    conn.setRequestMethod("HEAD");
+                }
+                conn.setRequestProperty("User-Agent", USER_AGENT);
+                if (ref != null && !ref.isEmpty()) conn.setRequestProperty("Referer", ref);
+                if (org != null && !org.isEmpty()) conn.setRequestProperty("Origin", org);
+                if (rangeHeader != null && !rangeHeader.isEmpty()) {
+                    conn.setRequestProperty("Range", rangeHeader);
+                }
 
-            int code = conn.getResponseCode();
-            String contentType = conn.getContentType();
-            boolean isM3u8 = target.toLowerCase().contains(".m3u8")
-                    || (contentType != null && contentType.toLowerCase().contains("mpegurl"));
+                int code = conn.getResponseCode();
+                String contentType = conn.getContentType();
+                String lowerTarget = target.toLowerCase();
+                String lowerCt = contentType != null ? contentType.toLowerCase() : "";
+                boolean isM3u8 = lowerTarget.contains(".m3u8") || lowerCt.contains("mpegurl");
 
-            InputStream in = code >= 400 ? conn.getErrorStream() : conn.getInputStream();
-            if (in == null) {
-                writeSimpleResponse(out, code + " Upstream Error", "Empty response");
-                return;
-            }
+                if ("HEAD".equalsIgnoreCase(method)) {
+                    String reason = code == 206 ? "Partial Content" : code == 200 ? "OK" : "Upstream";
+                    String outCt = isM3u8 ? "application/vnd.apple.mpegurl" : "video/mp2t";
+                    StringBuilder hdr = new StringBuilder();
+                    hdr.append("HTTP/1.1 ").append(code).append(" ").append(reason).append("\r\n");
+                    hdr.append("Content-Type: ").append(outCt).append("\r\n");
+                    hdr.append("Accept-Ranges: bytes\r\n");
+                    hdr.append("Cache-Control: no-store\r\n");
+                    hdr.append("Access-Control-Allow-Origin: *\r\n");
+                    long contentLen = conn.getContentLengthLong();
+                    if (contentLen >= 0) {
+                        hdr.append("Content-Length: ").append(contentLen).append("\r\n");
+                    }
+                    hdr.append("Connection: close\r\n\r\n");
+                    out.write(hdr.toString().getBytes(StandardCharsets.UTF_8));
+                    out.flush();
+                    return;
+                }
 
-            if (isM3u8 && code >= 200 && code < 300) {
-                ByteArrayOutputStream baos = new ByteArrayOutputStream();
-                byte[] buf = new byte[8192];
+                InputStream in = code >= 400 ? conn.getErrorStream() : conn.getInputStream();
+                if (in == null) {
+                    writeSimpleResponse(out, code + " Upstream Error", "Empty response");
+                    return;
+                }
+
+                if (isM3u8 && code >= 200 && code < 300) {
+                    ByteArrayOutputStream baos = new ByteArrayOutputStream();
+                    byte[] buf = new byte[8192];
+                    int n;
+                    while ((n = in.read(buf)) != -1) {
+                        baos.write(buf, 0, n);
+                    }
+                    in.close();
+                    String text = baos.toString("UTF-8");
+                    String effectiveUrl = conn.getURL() != null ? conn.getURL().toString() : target;
+                    String rewritten = rewriteM3u8(text, effectiveUrl, ref, org);
+                    byte[] bodyBytes = rewritten.getBytes(StandardCharsets.UTF_8);
+                    String hdr = "HTTP/1.1 200 OK\r\n"
+                            + "Content-Type: application/vnd.apple.mpegurl\r\n"
+                            + "Cache-Control: no-store\r\n"
+                            + "Access-Control-Allow-Origin: *\r\n"
+                            + "Content-Length: " + bodyBytes.length + "\r\n"
+                            + "Connection: close\r\n\r\n";
+                    out.write(hdr.getBytes(StandardCharsets.UTF_8));
+                    out.write(bodyBytes);
+                    out.flush();
+                    return;
+                }
+
+                // Sniff first bytes in case a CDN hides an M3U8 playlist behind a fake MIME type
+                byte[] peek = new byte[16384];
+                int firstRead = in.read(peek);
+                if (firstRead <= 0) {
+                    in.close();
+                    writeSimpleResponse(out, code + " Upstream Error", "Empty stream");
+                    return;
+                }
+                if (code >= 200 && code < 300 && firstRead >= 7
+                        && peek[0] == '#' && peek[1] == 'E' && peek[2] == 'X'
+                        && peek[3] == 'T' && peek[4] == 'M' && peek[5] == '3'
+                        && peek[6] == 'U') {
+                    ByteArrayOutputStream baos = new ByteArrayOutputStream();
+                    baos.write(peek, 0, firstRead);
+                    byte[] buf = new byte[8192];
+                    int n;
+                    while ((n = in.read(buf)) != -1) {
+                        baos.write(buf, 0, n);
+                    }
+                    in.close();
+                    String text = baos.toString("UTF-8");
+                    String effectiveUrl = conn.getURL() != null ? conn.getURL().toString() : target;
+                    String rewritten = rewriteM3u8(text, effectiveUrl, ref, org);
+                    byte[] bodyBytes = rewritten.getBytes(StandardCharsets.UTF_8);
+                    String hdr = "HTTP/1.1 200 OK\r\n"
+                            + "Content-Type: application/vnd.apple.mpegurl\r\n"
+                            + "Cache-Control: no-store\r\n"
+                            + "Access-Control-Allow-Origin: *\r\n"
+                            + "Content-Length: " + bodyBytes.length + "\r\n"
+                            + "Connection: close\r\n\r\n";
+                    out.write(hdr.getBytes(StandardCharsets.UTF_8));
+                    out.write(bodyBytes);
+                    out.flush();
+                    return;
+                }
+
+                // Normalize disguised CDN MIME types (e.g. image/jpeg, text/html) to video/mp2t
+                // so Android VLC's demuxer does not choke or mute audio mid-playback.
+                String outContentType = contentType;
+                if (outContentType == null || lowerCt.startsWith("image/")
+                        || lowerCt.startsWith("text/html")
+                        || lowerCt.startsWith("text/plain")
+                        || lowerCt.equals("application/octet-stream")) {
+                    outContentType = lowerTarget.contains(".m4s") || lowerTarget.contains(".mp4")
+                            ? "video/mp4"
+                            : "video/mp2t";
+                }
+
+                String reason = code == 206 ? "Partial Content" : code == 200 ? "OK" : "Upstream";
+                StringBuilder hdr = new StringBuilder();
+                hdr.append("HTTP/1.1 ").append(code).append(" ").append(reason).append("\r\n");
+                hdr.append("Content-Type: ").append(outContentType).append("\r\n");
+                hdr.append("Accept-Ranges: bytes\r\n");
+                hdr.append("Cache-Control: no-store\r\n");
+                String contentRange = conn.getHeaderField("Content-Range");
+                if (contentRange != null) {
+                    hdr.append("Content-Range: ").append(contentRange).append("\r\n");
+                }
+                long contentLen = conn.getContentLengthLong();
+                if (contentLen >= 0) {
+                    hdr.append("Content-Length: ").append(contentLen).append("\r\n");
+                }
+                hdr.append("Access-Control-Allow-Origin: *\r\n");
+                hdr.append("Connection: close\r\n\r\n");
+                out.write(hdr.toString().getBytes(StandardCharsets.UTF_8));
+
+                out.write(peek, 0, firstRead);
+                byte[] buf = new byte[16384];
                 int n;
                 while ((n = in.read(buf)) != -1) {
-                    baos.write(buf, 0, n);
+                    out.write(buf, 0, n);
                 }
                 in.close();
-                String text = baos.toString("UTF-8");
-                String effectiveUrl = conn.getURL() != null ? conn.getURL().toString() : target;
-                String rewritten = rewriteM3u8(text, effectiveUrl, ref, org);
-                byte[] bodyBytes = rewritten.getBytes(StandardCharsets.UTF_8);
-                String hdr = "HTTP/1.1 200 OK\r\n"
-                        + "Content-Type: application/vnd.apple.mpegurl\r\n"
-                        + "Access-Control-Allow-Origin: *\r\n"
-                        + "Content-Length: " + bodyBytes.length + "\r\n"
-                        + "Connection: close\r\n\r\n";
-                out.write(hdr.getBytes(StandardCharsets.UTF_8));
-                out.write(bodyBytes);
                 out.flush();
-                return;
+            } finally {
+                if (conn != null) {
+                    try {
+                        conn.disconnect();
+                    } catch (Exception ignored) {
+                    }
+                }
             }
-
-            String reason = code == 206 ? "Partial Content" : code == 200 ? "OK" : "Upstream";
-            StringBuilder hdr = new StringBuilder();
-            hdr.append("HTTP/1.1 ").append(code).append(" ").append(reason).append("\r\n");
-            if (contentType != null) {
-                hdr.append("Content-Type: ").append(contentType).append("\r\n");
-            }
-            hdr.append("Accept-Ranges: bytes\r\n");
-            String contentRange = conn.getHeaderField("Content-Range");
-            if (contentRange != null) {
-                hdr.append("Content-Range: ").append(contentRange).append("\r\n");
-            }
-            long contentLen = conn.getContentLengthLong();
-            if (contentLen >= 0) {
-                hdr.append("Content-Length: ").append(contentLen).append("\r\n");
-            }
-            hdr.append("Access-Control-Allow-Origin: *\r\n");
-            hdr.append("Connection: close\r\n\r\n");
-            out.write(hdr.toString().getBytes(StandardCharsets.UTF_8));
-
-            byte[] buf = new byte[16384];
-            int n;
-            while ((n = in.read(buf)) != -1) {
-                out.write(buf, 0, n);
-            }
-            in.close();
-            out.flush();
         } catch (Exception ignored) {
         }
     }
@@ -343,28 +474,42 @@ public class KinetixMediaPlugin extends Plugin {
         }
         executor.execute(() -> {
             try {
-                SessionManager sm = ensureTorrentSession();
                 File saveDir = getTorrentDownloadDir();
                 AddTorrentParams params = AddTorrentParams.parseMagnetUri(magnetUri);
                 params.setSavePath(saveDir.getAbsolutePath());
-                ErrorCode ec = new ErrorCode(new error_code());
-                SessionHandle sh = new SessionHandle(sm.swig());
-                TorrentHandle handle = sh.addTorrent(params, ec);
-                if (ec.isError() || handle == null || !handle.isValid()) {
-                    call.reject("Failed to add magnet: " + ec.getMessage());
-                    return;
+                params.setStorageMode(StorageMode.STORAGE_MODE_SPARSE);
+
+                TorrentHandle handle;
+                Sha1Hash infoHash;
+                synchronized (sessionLock) {
+                    SessionManager sm = ensureTorrentSession();
+                    Sha1Hash existingHash = params.getInfoHashes() != null
+                            ? params.getInfoHashes().getBest()
+                            : null;
+                    handle = existingHash != null ? sm.find(existingHash) : null;
+                    if (handle == null || !handle.isValid()) {
+                        ErrorCode ec = new ErrorCode(new error_code());
+                        handle = torrentSessionHandle.addTorrent(params, ec);
+                        if (ec.isError() || handle == null || !handle.isValid()) {
+                            call.reject("Failed to add magnet: " + ec.getMessage());
+                            return;
+                        }
+                    }
+                    handle.unsetFlags(TorrentFlags.PAUSED);
+                    handle.setFlags(TorrentFlags.AUTO_MANAGED);
+                    handle.resume();
+                    infoHash = handle.infoHash();
                 }
-                handle.unsetFlags(TorrentFlags.PAUSED);
-                handle.resume();
-                gidToInfoHash.put(gid, handle.infoHash());
+
+                gidToInfoHash.put(gid, infoHash);
                 gidToSaveDir.put(gid, saveDir.getAbsolutePath());
 
                 JSObject ret = new JSObject();
                 ret.put("ok", true);
-                ret.put("infoHash", handle.infoHash().toHex());
+                ret.put("infoHash", infoHash.toHex());
                 ret.put("saveDir", saveDir.getAbsolutePath());
                 call.resolve(ret);
-            } catch (Exception e) {
+            } catch (Throwable e) {
                 call.reject("Torrent engine error: " + e.getMessage());
             }
         });
@@ -373,97 +518,120 @@ public class KinetixMediaPlugin extends Plugin {
     @PluginMethod
     public void pauseTorrent(PluginCall call) {
         String gid = call.getString("gid");
-        if (gid == null || torrentSession == null) {
+        if (gid == null) {
             call.resolve(new JSObject().put("ok", false));
             return;
         }
-        Sha1Hash hash = gidToInfoHash.get(gid);
-        if (hash != null) {
-            TorrentHandle h = torrentSession.find(hash);
-            if (h != null && h.isValid()) {
-                h.unsetFlags(TorrentFlags.AUTO_MANAGED);
-                h.pause();
+        executor.execute(() -> {
+            synchronized (sessionLock) {
+                if (torrentSession != null && torrentSession.isRunning()) {
+                    Sha1Hash hash = gidToInfoHash.get(gid);
+                    if (hash != null) {
+                        TorrentHandle h = torrentSession.find(hash);
+                        if (h != null && h.isValid()) {
+                            h.unsetFlags(TorrentFlags.AUTO_MANAGED);
+                            h.pause();
+                        }
+                    }
+                }
             }
-        }
-        call.resolve(new JSObject().put("ok", true));
+            call.resolve(new JSObject().put("ok", true));
+        });
     }
 
     @PluginMethod
     public void resumeTorrent(PluginCall call) {
         String gid = call.getString("gid");
-        if (gid == null || torrentSession == null) {
+        if (gid == null) {
             call.resolve(new JSObject().put("ok", false));
             return;
         }
-        Sha1Hash hash = gidToInfoHash.get(gid);
-        if (hash != null) {
-            TorrentHandle h = torrentSession.find(hash);
-            if (h != null && h.isValid()) {
-                h.setFlags(TorrentFlags.AUTO_MANAGED);
-                h.resume();
+        executor.execute(() -> {
+            synchronized (sessionLock) {
+                if (torrentSession != null && torrentSession.isRunning()) {
+                    Sha1Hash hash = gidToInfoHash.get(gid);
+                    if (hash != null) {
+                        TorrentHandle h = torrentSession.find(hash);
+                        if (h != null && h.isValid()) {
+                            h.setFlags(TorrentFlags.AUTO_MANAGED);
+                            h.resume();
+                        }
+                    }
+                }
             }
-        }
-        call.resolve(new JSObject().put("ok", true));
+            call.resolve(new JSObject().put("ok", true));
+        });
     }
 
     @PluginMethod
     public void removeTorrent(PluginCall call) {
         String gid = call.getString("gid");
         boolean deleteFiles = Boolean.TRUE.equals(call.getBoolean("deleteFiles", false));
-        if (gid == null || torrentSession == null) {
+        if (gid == null) {
             call.resolve(new JSObject().put("ok", true));
             return;
         }
-        Sha1Hash hash = gidToInfoHash.remove(gid);
-        gidToSaveDir.remove(gid);
-        if (hash != null) {
-            TorrentHandle h = torrentSession.find(hash);
-            if (h != null && h.isValid()) {
-                if (deleteFiles) {
-                    torrentSession.remove(h, SessionHandle.DELETE_FILES);
-                } else {
-                    torrentSession.remove(h);
+        executor.execute(() -> {
+            Sha1Hash hash = gidToInfoHash.remove(gid);
+            gidToSaveDir.remove(gid);
+            synchronized (sessionLock) {
+                if (hash != null && torrentSession != null && torrentSession.isRunning()) {
+                    TorrentHandle h = torrentSession.find(hash);
+                    if (h != null && h.isValid()) {
+                        if (deleteFiles) {
+                            torrentSession.remove(h, SessionHandle.DELETE_FILES);
+                        } else {
+                            torrentSession.remove(h);
+                        }
+                    }
                 }
             }
-        }
-        call.resolve(new JSObject().put("ok", true));
+            call.resolve(new JSObject().put("ok", true));
+        });
     }
 
     @PluginMethod
     public void getTorrentStats(PluginCall call) {
-        JSArray list = new JSArray();
-        if (torrentSession != null && torrentSession.isRunning()) {
-            for (Map.Entry<String, Sha1Hash> entry : gidToInfoHash.entrySet()) {
-                String gid = entry.getKey();
-                TorrentHandle h = torrentSession.find(entry.getValue());
-                if (h == null || !h.isValid()) continue;
-                TorrentStatus st = h.status();
-                JSObject obj = new JSObject();
-                obj.put("gid", gid);
-                String tName = st.name();
-                obj.put("fileName", tName != null && !tName.isEmpty() ? tName : gid);
-                obj.put("totalLength", st.totalWanted());
-                obj.put("completedLength", st.totalWantedDone());
-                obj.put("progress", Math.min(100.0, st.progress() * 100.0));
-                obj.put("downloadSpeed", st.downloadRate());
-                obj.put("uploadSpeed", st.uploadRate());
-                obj.put("numSeeders", st.numSeeds());
-                obj.put("connections", st.numPeers());
-                obj.put("saveDir", gidToSaveDir.getOrDefault(gid, ""));
-                boolean isPaused = st.flags().and_(TorrentFlags.PAUSED).non_zero();
-                String statusStr = st.isFinished() || st.isSeeding()
-                        ? "complete"
-                        : isPaused
-                        ? "paused"
-                        : "active";
-                obj.put("status", statusStr);
-                obj.put("hasMetadata", st.hasMetadata());
-                list.put(obj);
+        executor.execute(() -> {
+            JSArray list = new JSArray();
+            try {
+                synchronized (sessionLock) {
+                    if (torrentSession != null && torrentSession.isRunning()) {
+                        for (Map.Entry<String, Sha1Hash> entry : gidToInfoHash.entrySet()) {
+                            String gid = entry.getKey();
+                            TorrentHandle h = torrentSession.find(entry.getValue());
+                            if (h == null || !h.isValid()) continue;
+                            TorrentStatus st = h.status();
+                            JSObject obj = new JSObject();
+                            obj.put("gid", gid);
+                            String tName = st.name();
+                            obj.put("fileName", tName != null && !tName.isEmpty() ? tName : gid);
+                            obj.put("totalLength", st.totalWanted());
+                            obj.put("completedLength", st.totalWantedDone());
+                            obj.put("progress", Math.min(100.0, st.progress() * 100.0));
+                            obj.put("downloadSpeed", st.downloadRate());
+                            obj.put("uploadSpeed", st.uploadRate());
+                            obj.put("numSeeders", st.numSeeds());
+                            obj.put("connections", st.numPeers());
+                            obj.put("saveDir", gidToSaveDir.getOrDefault(gid, ""));
+                            boolean isPaused = st.flags().and_(TorrentFlags.PAUSED).non_zero();
+                            String statusStr = st.isFinished() || st.isSeeding()
+                                    ? "complete"
+                                    : isPaused
+                                    ? "paused"
+                                    : "active";
+                            obj.put("status", statusStr);
+                            obj.put("hasMetadata", st.hasMetadata());
+                            list.put(obj);
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {
             }
-        }
-        JSObject ret = new JSObject();
-        ret.put("torrents", list);
-        call.resolve(ret);
+            JSObject ret = new JSObject();
+            ret.put("torrents", list);
+            call.resolve(ret);
+        });
     }
 
     // ========================================================================
@@ -481,7 +649,12 @@ public class KinetixMediaPlugin extends Plugin {
         String origin = call.getString("origin", "");
         try {
             ensureProxyRunning();
-            String proxyUrl = buildProxyUrl(url, referer, origin);
+            Map<String, String> unwrapped = unwrapProxyUrl(url, referer, origin);
+            String proxyUrl = buildProxyUrl(
+                    unwrapped.get("url"),
+                    unwrapped.get("ref"),
+                    unwrapped.get("org")
+            );
             JSObject ret = new JSObject();
             ret.put("proxyUrl", proxyUrl);
             ret.put("port", proxyPort);
@@ -502,7 +675,10 @@ public class KinetixMediaPlugin extends Plugin {
         }
         try {
             Intent intent = new Intent(Intent.ACTION_VIEW);
-            intent.setDataAndType(Uri.parse(url), "video/*");
+            String mimeType = url.toLowerCase().contains(".m3u8")
+                    ? "application/vnd.apple.mpegurl"
+                    : "video/*";
+            intent.setDataAndType(Uri.parse(url), mimeType);
             intent.putExtra("title", title);
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
 
@@ -553,8 +729,12 @@ public class KinetixMediaPlugin extends Plugin {
     @Override
     protected void handleOnDestroy() {
         try {
-            if (torrentSession != null && torrentSession.isRunning()) {
-                torrentSession.stop();
+            synchronized (sessionLock) {
+                torrentSessionHandle = null;
+                if (torrentSession != null && torrentSession.isRunning()) {
+                    torrentSession.stop();
+                }
+                torrentSession = null;
             }
         } catch (Exception ignored) {
         }

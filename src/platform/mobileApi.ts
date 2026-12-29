@@ -1440,9 +1440,13 @@ export function createMobileKinetixApi(): KinetixElectronAPI {
         try {
           if (Capacitor.getPlatform() === 'android') {
             let playUrl = payload.url;
+            // Always re-bind through startProxy on Android (even if already 127.0.0.1)
+            // so stale proxy ports after backgrounding/restarts are transparently refreshed.
             if (
-              !playUrl.startsWith('http://127.0.0.1:') &&
-              (payload.referer || payload.origin)
+              playUrl.startsWith('http://127.0.0.1:') ||
+              payload.referer ||
+              payload.origin ||
+              playUrl.toLowerCase().includes('.m3u8')
             ) {
               try {
                 const res = await KinetixMedia.startProxy({
