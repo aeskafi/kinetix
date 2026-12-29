@@ -652,9 +652,22 @@ public class KinetixMediaPlugin extends Plugin {
                                     : "active";
                             if (isFinished && !Boolean.TRUE.equals(gidExported.get(gid))) {
                                 gidExported.put(gid, true);
+                                // Release open file handles immediately so OS storage & MediaStore
+                                // see the finalized file right away without needing an app restart.
+                                try {
+                                    h.unsetFlags(TorrentFlags.AUTO_MANAGED);
+                                    h.pause();
+                                } catch (Exception ignored) {
+                                }
                                 final String fName = tName;
                                 final String sDir = gidToSaveDir.getOrDefault(gid, "");
-                                executor.execute(() -> exportTorrentDirToPublicDownloads(sDir, fName));
+                                executor.execute(() -> {
+                                    try {
+                                        Thread.sleep(200);
+                                    } catch (InterruptedException ignored) {
+                                    }
+                                    exportTorrentDirToPublicDownloads(sDir, fName);
+                                });
                             }
                             obj.put("status", statusStr);
                             obj.put("hasMetadata", st.hasMetadata());
@@ -866,6 +879,23 @@ public class KinetixMediaPlugin extends Plugin {
             ContentValues done = new ContentValues();
             done.put(MediaStore.Downloads.IS_PENDING, 0);
             cr.update(uri, done, null, null);
+            cr.notifyChange(uri, null);
+            cr.notifyChange(MediaStore.Downloads.EXTERNAL_CONTENT_URI, null);
+
+            // Explicitly trigger MediaScanner so OEM File Managers refresh immediately
+            try {
+                File pubFile = new File(
+                        Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                        "Kinetix/" + displayName
+                );
+                MediaScannerConnection.scanFile(
+                        getContext(),
+                        new String[]{pubFile.getAbsolutePath()},
+                        new String[]{guessMimeType(displayName)},
+                        null
+                );
+            } catch (Exception ignored) {
+            }
             return "Downloads/Kinetix/" + displayName;
         } else {
             File pub = new File(

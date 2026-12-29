@@ -130,6 +130,7 @@ export const App: React.FC = () => {
   const [settingsInitialTab, setSettingsInitialTab] = useState<'general' | 'security'>('general');
   const [isAboutModalOpen, setIsAboutModalOpen] = useState(false);
   const [availableUpdate, setAvailableUpdate] = useState<UpdateInfo | null>(null);
+  const [splashDone, setSplashDone] = useState(false);
   const [subPreview, setSubPreview] = useState<{
     imdbId: string;
     releaseTitle: string;
@@ -518,6 +519,12 @@ export const App: React.FC = () => {
     );
   };
 
+  // Keep branded splash screen visible briefly so the version badge is clearly readable
+  useEffect(() => {
+    const splashTimer = window.setTimeout(() => setSplashDone(true), 1100);
+    return () => window.clearTimeout(splashTimer);
+  }, []);
+
   // Silent background check for newer GitHub releases after app launch
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -528,7 +535,7 @@ export const App: React.FC = () => {
     return () => window.clearTimeout(timer);
   }, []);
 
-  if (!securityReady) {
+  if (!securityReady || !splashDone) {
     return (
       <div className="h-screen w-screen bg-[#090c12] flex flex-col items-center justify-center relative overflow-hidden">
         <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center shadow-2xl shadow-blue-900/40 animate-pulse mb-4">
