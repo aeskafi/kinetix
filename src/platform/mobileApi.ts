@@ -1,7 +1,23 @@
-import { Capacitor, CapacitorHttp } from '@capacitor/core';
+import { Capacitor, CapacitorHttp, registerPlugin } from '@capacitor/core';
 import { Browser } from '@capacitor/browser';
 import { Directory, Filesystem } from '@capacitor/filesystem';
 import { Preferences } from '@capacitor/preferences';
+
+interface KinetixMediaNativePlugin {
+  startProxy(options: {
+    url: string;
+    referer?: string;
+    origin?: string;
+  }): Promise<{ proxyUrl: string; port: number }>;
+  playVideo(options: {
+    url: string;
+    title?: string;
+    player?: string;
+  }): Promise<{ ok: boolean; usedPackage: string }>;
+  openMagnet(options: { url: string }): Promise<{ ok: boolean }>;
+}
+
+const KinetixMedia = registerPlugin<KinetixMediaNativePlugin>('KinetixMedia');
 import type {
   AddDownloadPayload,
   AnimeAudioMode,
@@ -564,16 +580,152 @@ export function createMobileKinetixApi(): KinetixElectronAPI {
     }
   };
 
+  const startNativeDownload = async (task: DownloadTaskItem): Promise<void> => {
+    const url = task.sourceUrl || task.filePath;
+    if (!url) return;
+
+    if (url.startsWith('magnet:')) {
+      if (Capacitor.getPlatform() === 'android') {
+        try {
+          await KinetixMedia.openMagnet({ url });
+        } catch (err) {
+          const list = await getTasks();
+          const failed = list.map((t) =>
+            t.gid === task.gid
+              ? {
+                  ...t,
+                  status: 'error' as const,
+                  errorMessage:
+                    err instanceof Error
+                      ? err.message
+                      : 'Install LibreTorrent or Flud to open magnet links.',
+                  subtitleStatus: 'No Torrent App',
+                }
+              : t
+          );
+          await writeJson(TASKS_KEY, failed);
+          emitTasks(failed);
+        }
+      } else {
+        window.location.href = url;
+      }
+      return;
+    }
+
+    if (!Capacitor.isNativePlatform() || !/^https?:\/\//i.test(url)) {
+      return;
+    }
+
+    const safeName = (task.fileName || `download-${Date.now()}`)
+      .replace(/[^\w.\-() ]+/g, '_')
+      .slice(0, 120);
+    const destPath = `Kinetix/${safeName}`;
+    let listenerHandle: { remove: () => Promise<void> } | null = null;
+    let lastUpdate = 0;
+
+    try {
+      await Filesystem.mkdir({
+        path: 'Kinetix',
+        directory: Directory.Data,
+        recursive: true,
+      }).catch(() => {});
+
+      listenerHandle = await Filesystem.addListener('progress', (ev) => {
+        const now = Date.now();
+        if (now - lastUpdate < 350 && ev.bytes < ev.contentLength) return;
+        lastUpdate = now;
+        void getTasks().then((list) => {
+          const updated = list.map((t) =>
+            t.gid === task.gid
+              ? {
+                  ...t,
+                  status: 'active' as const,
+                  completedLength: ev.bytes || 0,
+                  totalLength: ev.contentLength || t.totalLength,
+                  progress:
+                    ev.contentLength > 0
+                      ? Math.min(100, (ev.bytes / ev.contentLength) * 100)
+                      : t.progress,
+                }
+              : t
+          );
+          emitTasks(updated);
+        });
+      });
+
+      void Filesystem.downloadFile({
+        url,
+        path: destPath,
+        directory: Directory.Data,
+        progress: true,
+      })
+        .then(async (res) => {
+          const list = await getTasks();
+          const done = list.map((t) =>
+            t.gid === task.gid
+              ? {
+                  ...t,
+                  status: 'complete' as const,
+                  progress: 100,
+                  downloadSpeed: 0,
+                  filePath: res.path || destPath,
+                  subtitleStatus: 'Saved in App Data/Kinetix',
+                }
+              : t
+          );
+          await writeJson(TASKS_KEY, done);
+          emitTasks(done);
+        })
+        .catch(async (err) => {
+          const list = await getTasks();
+          const failed = list.map((t) =>
+            t.gid === task.gid
+              ? {
+                  ...t,
+                  status: 'error' as const,
+                  downloadSpeed: 0,
+                  errorMessage: err instanceof Error ? err.message : 'Download failed',
+                  subtitleStatus: 'Error — Tap Open',
+                }
+              : t
+          );
+          await writeJson(TASKS_KEY, failed);
+          emitTasks(failed);
+        })
+        .finally(() => {
+          void listenerHandle?.remove();
+        });
+    } catch (err) {
+      void listenerHandle?.remove();
+      const list = await getTasks();
+      const failed = list.map((t) =>
+        t.gid === task.gid
+          ? {
+              ...t,
+              status: 'error' as const,
+              errorMessage: err instanceof Error ? err.message : 'Download failed',
+            }
+          : t
+      );
+      await writeJson(TASKS_KEY, failed);
+      emitTasks(failed);
+    }
+  };
+
   return {
     addDownload: async (payload: AddDownloadPayload) => {
       const tasks = await getTasks();
+      const safeName = (payload.fileName || payload.urlOrMagnet.split('/').pop() || 'download')
+        .replace(/[^\w.\-() ]+/g, '_')
+        .slice(0, 120);
+      const isMagnet = payload.urlOrMagnet.startsWith('magnet:');
       const task: DownloadTaskItem = {
         gid: `mob-${Date.now()}`,
-        fileName: payload.fileName || payload.urlOrMagnet.split('/').pop() || 'download',
+        fileName: safeName,
         filePath: payload.urlOrMagnet,
-        targetDir: payload.targetDir || 'Downloads/Kinetix',
-        type: payload.urlOrMagnet.startsWith('magnet:') ? 'TORRENT' : 'HTTP',
-        status: 'waiting',
+        targetDir: 'App Data/Kinetix',
+        type: isMagnet ? 'TORRENT' : 'HTTP',
+        status: isMagnet ? 'waiting' : 'active',
         totalLength: payload.totalSizeHint || 0,
         completedLength: 0,
         progress: 0,
@@ -591,114 +743,15 @@ export function createMobileKinetixApi(): KinetixElectronAPI {
         releaseTitle: payload.releaseTitle,
         autoSubtitles: Boolean(payload.autoSubtitles),
         subtitleLanguages: payload.subtitleLanguages || ['en'],
-        subtitleStatus: 'External Handoff',
+        subtitleStatus: isMagnet ? 'Opening Torrent App...' : 'Downloading...',
         savedSubtitles: [],
         addedAt: Date.now(),
         sourceUrl: payload.urlOrMagnet,
       };
-      // Hand off magnet: URIs natively to installed Android/iOS torrent apps
-      if (payload.urlOrMagnet.startsWith('magnet:')) {
-        task.subtitleStatus = 'Sent to Torrent App';
-        const next = [task, ...tasks];
-        await writeJson(TASKS_KEY, next);
-        emitTasks(next);
-        if (Capacitor.isNativePlatform()) {
-          window.location.href = payload.urlOrMagnet;
-        }
-        return task;
-      }
-
-      // Direct HTTP/HTTPS download via native @capacitor/filesystem downloader
-      const safeName = (task.fileName || `download-${Date.now()}`)
-        .replace(/[^\w.\-() ]+/g, '_')
-        .slice(0, 120);
-      task.fileName = safeName;
-      task.status = 'active';
-      task.subtitleStatus = 'Downloading...';
       const initialList = [task, ...tasks];
       await writeJson(TASKS_KEY, initialList);
       emitTasks(initialList);
-
-      if (Capacitor.isNativePlatform() && /^https?:\/\//i.test(payload.urlOrMagnet)) {
-        const destPath = `Kinetix/${safeName}`;
-        let listenerHandle: { remove: () => Promise<void> } | null = null;
-        let lastUpdate = 0;
-        try {
-          await Filesystem.mkdir({
-            path: 'Kinetix',
-            directory: Directory.Documents,
-            recursive: true,
-          }).catch(() => {});
-
-          listenerHandle = await Filesystem.addListener('progress', (ev) => {
-            const now = Date.now();
-            if (now - lastUpdate < 350 && ev.bytes < ev.contentLength) return;
-            lastUpdate = now;
-            void getTasks().then((list) => {
-              const updated = list.map((t) =>
-                t.gid === task.gid
-                  ? {
-                      ...t,
-                      completedLength: ev.bytes || 0,
-                      totalLength: ev.contentLength || t.totalLength,
-                      progress:
-                        ev.contentLength > 0
-                          ? Math.min(100, (ev.bytes / ev.contentLength) * 100)
-                          : t.progress,
-                    }
-                  : t
-              );
-              emitTasks(updated);
-            });
-          });
-
-          void Filesystem.downloadFile({
-            url: payload.urlOrMagnet,
-            path: destPath,
-            directory: Directory.Documents,
-            progress: true,
-          })
-            .then(async (res) => {
-              const list = await getTasks();
-              const done = list.map((t) =>
-                t.gid === task.gid
-                  ? {
-                      ...t,
-                      status: 'complete' as const,
-                      progress: 100,
-                      downloadSpeed: 0,
-                      filePath: res.path || destPath,
-                      subtitleStatus: 'Saved to Documents/Kinetix',
-                    }
-                  : t
-              );
-              await writeJson(TASKS_KEY, done);
-              emitTasks(done);
-            })
-            .catch(async (err) => {
-              const list = await getTasks();
-              const failed = list.map((t) =>
-                t.gid === task.gid
-                  ? {
-                      ...t,
-                      status: 'error' as const,
-                      downloadSpeed: 0,
-                      errorMessage: err instanceof Error ? err.message : 'Download failed',
-                      subtitleStatus: 'Tap Open to Download',
-                    }
-                  : t
-              );
-              await writeJson(TASKS_KEY, failed);
-              emitTasks(failed);
-            })
-            .finally(() => {
-              void listenerHandle?.remove();
-            });
-        } catch {
-          void listenerHandle?.remove();
-          await Browser.open({ url: payload.urlOrMagnet }).catch(() => {});
-        }
-      }
+      void startNativeDownload(task);
       return task;
     },
     pauseDownload: async (gid) => {
@@ -710,11 +763,19 @@ export function createMobileKinetixApi(): KinetixElectronAPI {
       return true;
     },
     resumeDownload: async (gid) => {
-      const next = (await getTasks()).map((t) =>
-        t.gid === gid ? { ...t, status: 'waiting' as const } : t
-      );
+      const tasks = await getTasks();
+      const target = tasks.find((t) => t.gid === gid);
+      if (!target) return false;
+      const updatedTask: DownloadTaskItem = {
+        ...target,
+        status: target.type === 'TORRENT' ? 'waiting' : 'active',
+        errorMessage: undefined,
+        subtitleStatus: target.type === 'TORRENT' ? 'Opening Torrent App...' : 'Downloading...',
+      };
+      const next = tasks.map((t) => (t.gid === gid ? updatedTask : t));
       await writeJson(TASKS_KEY, next);
       emitTasks(next);
+      void startNativeDownload(updatedTask);
       return true;
     },
     pauseAllDownloads: async () => {
@@ -1173,7 +1234,31 @@ export function createMobileKinetixApi(): KinetixElectronAPI {
           const watchHtml = await httpGetText(
             `${MIRURO_BASE}/watch/${showId}/x?ep=${encodeURIComponent(payload.episode)}`
           );
-          const sources = parseMiruroTracks(watchHtml, payload.audio);
+          const rawSources = parseMiruroTracks(watchHtml, payload.audio);
+          // On Android, route HLS streams through our native Java loopback proxy
+          // so In-App hls.js, VLC, and mpv-android all receive Referer + Origin + UA!
+          const sources =
+            Capacitor.getPlatform() === 'android'
+              ? await Promise.all(
+                  rawSources.map(async (s) => {
+                    if (s.type === 'hls' && (s.referer || s.origin)) {
+                      try {
+                        const res = await KinetixMedia.startProxy({
+                          url: s.url,
+                          referer: s.referer,
+                          origin: s.origin,
+                        });
+                        if (res?.proxyUrl) {
+                          return { ...s, url: res.proxyUrl };
+                        }
+                      } catch {
+                        // keep original url if proxy fails
+                      }
+                    }
+                    return s;
+                  })
+                )
+              : rawSources;
           return {
             showId,
             episode: payload.episode,
@@ -1194,25 +1279,50 @@ export function createMobileKinetixApi(): KinetixElectronAPI {
       },
       playExternal: async (payload: AnimePlayExternalPayload): Promise<AnimeLaunchResult> => {
         try {
-          if (Capacitor.isNativePlatform()) {
-            if (payload.player === 'vlc') {
-              // Deep link to VLC for Android / iOS
-              window.location.href = `vlc://${payload.url}`;
-              return { ok: true, message: 'Opening stream in VLC app...' };
+          if (Capacitor.getPlatform() === 'android') {
+            let playUrl = payload.url;
+            if (
+              !playUrl.startsWith('http://127.0.0.1:') &&
+              (payload.referer || payload.origin)
+            ) {
+              try {
+                const res = await KinetixMedia.startProxy({
+                  url: playUrl,
+                  referer: payload.referer,
+                  origin: payload.origin,
+                });
+                if (res?.proxyUrl) playUrl = res.proxyUrl;
+              } catch {
+                // proceed with original url
+              }
             }
-            if (payload.player === 'mpv') {
-              // Android mpv-android intent URL
-              const intentUrl = `intent:${payload.url}#Intent;package=is.xyz.mpv;type=video/*;end`;
-              window.location.href = intentUrl;
-              return { ok: true, message: 'Opening stream in mpv app...' };
-            }
-            await Browser.open({ url: payload.url });
-          } else {
-            window.open(payload.url, '_blank', 'noopener,noreferrer');
+            const launched = await KinetixMedia.playVideo({
+              url: playUrl,
+              title: payload.title,
+              player: payload.player,
+            });
+            return {
+              ok: true,
+              message:
+                launched.usedPackage === 'chooser'
+                  ? 'Choose a video player app to watch.'
+                  : `Opening in ${payload.player.toUpperCase()}...`,
+            };
           }
+          if (Capacitor.isNativePlatform()) {
+            await Browser.open({ url: payload.url });
+            return { ok: true, message: 'Opened stream externally.' };
+          }
+          window.open(payload.url, '_blank', 'noopener,noreferrer');
           return { ok: true, message: 'Opened stream externally.' };
-        } catch {
-          return { ok: false, message: 'Could not open external player. Copy URL to open manually.' };
+        } catch (err) {
+          return {
+            ok: false,
+            message:
+              err instanceof Error
+                ? err.message
+                : 'Could not open external player. Install VLC or mpv.',
+          };
         }
       },
       launchAniCli: async (_payload: AnimeLaunchCliPayload): Promise<AnimeLaunchResult> => ({

@@ -69,7 +69,7 @@ export class OpenSubtitlesOfficialProvider {
         signal: controller.signal,
         headers: {
           'Api-Key': apiKey.trim(),
-          'User-Agent': 'Kinetix v1.4.2',
+          'User-Agent': 'Kinetix v1.4.3',
           Accept: 'application/json',
         },
       });
