@@ -1,10 +1,20 @@
 package com.kinetix.mediamanager;
 
+import android.app.DownloadManager;
 import android.content.ComponentName;
+import android.content.ContentResolver;
+import android.content.ContentValues;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.database.Cursor;
+import android.media.MediaScannerConnection;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Environment;
+import android.provider.MediaStore;
+import android.webkit.MimeTypeMap;
+
+import androidx.core.content.FileProvider;
 
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
@@ -30,6 +40,8 @@ import org.libtorrent4j.swig.session_params;
 import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
@@ -65,6 +77,7 @@ public class KinetixMediaPlugin extends Plugin {
     private SessionHandle torrentSessionHandle;
     private final Map<String, Sha1Hash> gidToInfoHash = new ConcurrentHashMap<>();
     private final Map<String, String> gidToSaveDir = new ConcurrentHashMap<>();
+    private final Map<String, Boolean> gidExported = new ConcurrentHashMap<>();
 
     private SessionManager ensureTorrentSession() {
         synchronized (sessionLock) {
@@ -630,12 +643,19 @@ public class KinetixMediaPlugin extends Plugin {
                             obj.put("numSeeders", st.numSeeds());
                             obj.put("connections", st.numPeers());
                             obj.put("saveDir", gidToSaveDir.getOrDefault(gid, ""));
+                            boolean isFinished = st.isFinished() || st.isSeeding();
                             boolean isPaused = st.flags().and_(TorrentFlags.PAUSED).non_zero();
-                            String statusStr = st.isFinished() || st.isSeeding()
+                            String statusStr = isFinished
                                     ? "complete"
                                     : isPaused
                                     ? "paused"
                                     : "active";
+                            if (isFinished && !Boolean.TRUE.equals(gidExported.get(gid))) {
+                                gidExported.put(gid, true);
+                                final String fName = tName;
+                                final String sDir = gidToSaveDir.getOrDefault(gid, "");
+                                executor.execute(() -> exportTorrentDirToPublicDownloads(sDir, fName));
+                            }
                             obj.put("status", statusStr);
                             obj.put("hasMetadata", st.hasMetadata());
                             list.put(obj);
@@ -744,6 +764,251 @@ public class KinetixMediaPlugin extends Plugin {
             call.resolve(ret);
         } catch (Exception e) {
             call.reject("No video player found on device: " + e.getMessage());
+        }
+    }
+
+    // ========================================================================
+    // Public Downloads Export & File/Folder Opener (Scoped Storage Safe)
+    // ========================================================================
+
+    private String guessMimeType(String name) {
+        String ext = MimeTypeMap.getFileExtensionFromUrl(name);
+        if (ext == null || ext.isEmpty()) {
+            int dot = name.lastIndexOf('.');
+            if (dot >= 0 && dot < name.length() - 1) {
+                ext = name.substring(dot + 1).toLowerCase();
+            }
+        }
+        if (ext != null && !ext.isEmpty()) {
+            String mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext.toLowerCase());
+            if (mime != null) return mime;
+        }
+        return "application/octet-stream";
+    }
+
+    private File resolveLocalFile(String rawPath) {
+        if (rawPath == null || rawPath.isEmpty()) return null;
+        String clean = rawPath;
+        if (clean.startsWith("file://")) {
+            try {
+                clean = Uri.parse(clean).getPath();
+            } catch (Exception ignored) {
+                clean = clean.substring(7);
+            }
+        }
+        if (clean == null || clean.isEmpty()) return null;
+        File f = new File(clean);
+        if (f.exists()) return f;
+        // Check inside internal files/Kinetix
+        File internal = new File(getContext().getFilesDir(), clean.replaceFirst("^/+", ""));
+        if (internal.exists()) return internal;
+        // Check inside external app Download/Kinetix
+        File ext = new File(getTorrentDownloadDir(), f.getName());
+        if (ext.exists()) return ext;
+        return null;
+    }
+
+    private boolean existsInMediaStoreDownloads(String displayName) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false;
+        ContentResolver cr = getContext().getContentResolver();
+        String selection = MediaStore.Downloads.DISPLAY_NAME + "=? AND "
+                + MediaStore.Downloads.RELATIVE_PATH + " LIKE ?";
+        String[] args = new String[]{displayName, "%Download/Kinetix%"};
+        try (Cursor c = cr.query(
+                MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                new String[]{MediaStore.Downloads._ID},
+                selection,
+                args,
+                null
+        )) {
+            return c != null && c.moveToFirst();
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    private String copyFileToPublicDownloads(File src, String desiredName) throws Exception {
+        if (src == null || !src.exists() || !src.isFile()) {
+            throw new Exception("Source file not found");
+        }
+        String displayName = (desiredName != null && !desiredName.trim().isEmpty())
+                ? desiredName.trim()
+                : src.getName();
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            if (existsInMediaStoreDownloads(displayName)) {
+                return "Downloads/Kinetix/" + displayName;
+            }
+            ContentResolver cr = getContext().getContentResolver();
+            ContentValues cv = new ContentValues();
+            cv.put(MediaStore.Downloads.DISPLAY_NAME, displayName);
+            cv.put(MediaStore.Downloads.MIME_TYPE, guessMimeType(displayName));
+            cv.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Kinetix");
+            cv.put(MediaStore.Downloads.IS_PENDING, 1);
+
+            Uri uri = cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
+            if (uri == null) {
+                throw new Exception("Could not create entry in Downloads/Kinetix");
+            }
+            try (InputStream in = new FileInputStream(src);
+                 OutputStream out = cr.openOutputStream(uri)) {
+                if (out == null) throw new Exception("Could not open Downloads stream");
+                byte[] buf = new byte[32768];
+                int n;
+                while ((n = in.read(buf)) != -1) {
+                    out.write(buf, 0, n);
+                }
+                out.flush();
+            } catch (Exception e) {
+                cr.delete(uri, null, null);
+                throw e;
+            }
+            ContentValues done = new ContentValues();
+            done.put(MediaStore.Downloads.IS_PENDING, 0);
+            cr.update(uri, done, null, null);
+            return "Downloads/Kinetix/" + displayName;
+        } else {
+            File pub = new File(
+                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                    "Kinetix"
+            );
+            if (!pub.exists()) pub.mkdirs();
+            File dest = new File(pub, displayName);
+            if (!dest.exists()) {
+                try (InputStream in = new FileInputStream(src);
+                     OutputStream out = new FileOutputStream(dest)) {
+                    byte[] buf = new byte[32768];
+                    int n;
+                    while ((n = in.read(buf)) != -1) {
+                        out.write(buf, 0, n);
+                    }
+                    out.flush();
+                }
+                MediaScannerConnection.scanFile(
+                        getContext(),
+                        new String[]{dest.getAbsolutePath()},
+                        new String[]{guessMimeType(displayName)},
+                        null
+                );
+            }
+            return dest.getAbsolutePath();
+        }
+    }
+
+    private void exportTorrentDirToPublicDownloads(String saveDir, String targetName) {
+        try {
+            File root = (saveDir != null && !saveDir.isEmpty())
+                    ? new File(saveDir)
+                    : getTorrentDownloadDir();
+            if (!root.exists()) return;
+            File candidate = (targetName != null && !targetName.isEmpty())
+                    ? new File(root, targetName)
+                    : root;
+            if (!candidate.exists()) candidate = root;
+            exportRecursive(candidate);
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void exportRecursive(File node) {
+        if (node == null || !node.exists()) return;
+        if (node.isDirectory()) {
+            File[] children = node.listFiles();
+            if (children != null) {
+                for (File child : children) {
+                    exportRecursive(child);
+                }
+            }
+        } else if (node.length() > 0 && !node.getName().endsWith(".parts")) {
+            try {
+                copyFileToPublicDownloads(node, node.getName());
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    @PluginMethod
+    public void exportToDownloads(PluginCall call) {
+        String rawPath = call.getString("path");
+        String fileName = call.getString("fileName");
+        if (rawPath == null || rawPath.isEmpty()) {
+            call.reject("Missing file path");
+            return;
+        }
+        executor.execute(() -> {
+            try {
+                File src = resolveLocalFile(rawPath);
+                if (src == null) {
+                    call.reject("Downloaded file not found");
+                    return;
+                }
+                String loc = copyFileToPublicDownloads(src, fileName);
+                JSObject ret = new JSObject();
+                ret.put("ok", true);
+                ret.put("location", loc);
+                call.resolve(ret);
+            } catch (Exception e) {
+                call.reject("Export failed: " + e.getMessage());
+            }
+        });
+    }
+
+    @PluginMethod
+    public void openFileOrFolder(PluginCall call) {
+        String rawPath = call.getString("path", "");
+        executor.execute(() -> {
+            try {
+                // Ensure any finished files in app-specific Download/Kinetix are visible
+                // in public Downloads/Kinetix before opening the folder.
+                File f = resolveLocalFile(rawPath);
+                if (f != null && f.isFile()) {
+                    try {
+                        copyFileToPublicDownloads(f, f.getName());
+                    } catch (Exception ignored) {
+                    }
+                    Uri contentUri = FileProvider.getUriForFile(
+                            getContext(),
+                            getContext().getPackageName() + ".fileprovider",
+                            f
+                    );
+                    Intent viewIntent = new Intent(Intent.ACTION_VIEW);
+                    viewIntent.setDataAndType(contentUri, guessMimeType(f.getName()));
+                    viewIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                    Intent chooser = Intent.createChooser(viewIntent, "Open downloaded file");
+                    chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    launchOnUi(chooser);
+                    JSObject ret = new JSObject();
+                    ret.put("ok", true);
+                    ret.put("location", "Downloads/Kinetix/" + f.getName());
+                    call.resolve(ret);
+                    return;
+                }
+
+                // Fallback: open the device's public Downloads viewer
+                Intent downloadsIntent = new Intent(DownloadManager.ACTION_VIEW_DOWNLOADS);
+                downloadsIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                launchOnUi(downloadsIntent);
+
+                JSObject ret = new JSObject();
+                ret.put("ok", true);
+                ret.put("location", "Downloads/Kinetix");
+                call.resolve(ret);
+            } catch (Exception e) {
+                call.reject("Could not open downloads folder: " + e.getMessage());
+            }
+        });
+    }
+
+    private void launchOnUi(Intent intent) {
+        if (getActivity() != null) {
+            getActivity().runOnUiThread(() -> {
+                try {
+                    getActivity().startActivity(intent);
+                } catch (Exception ignored) {
+                }
+            });
+        } else {
+            getContext().startActivity(intent);
         }
     }
 

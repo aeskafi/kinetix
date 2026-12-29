@@ -60,7 +60,7 @@ export const AboutFeedbackModal: React.FC<AboutFeedbackModalProps> = ({
     return [
       `Hi Arham,`,
       ``,
-      `Here is my rating & feedback for Kinetix v1.6.0:`,
+      `Here is my rating & feedback for Kinetix v1.6.1:`,
       ratingLine,
       `${bullet} Category: ${category}`,
       senderName.trim() ? `${bullet} From: ${senderName.trim()}` : null,
@@ -87,7 +87,7 @@ export const AboutFeedbackModal: React.FC<AboutFeedbackModalProps> = ({
   };
 
   const handleCopyFullFeedback = () => {
-    const subject = `[Kinetix v1.6.0] ${starSymbols} (${rating}/5) - ${category}`;
+    const subject = `[Kinetix v1.6.1] ${starSymbols} (${rating}/5) - ${category}`;
     const fullText = `To: me@arham.dev\nSubject: ${subject}\n\n${buildFormattedBody()}`;
     void navigator.clipboard.writeText(fullText);
     setCopiedFeedback(true);
@@ -100,7 +100,7 @@ export const AboutFeedbackModal: React.FC<AboutFeedbackModalProps> = ({
 
   const handleSendViaEmailClient = async (e: React.FormEvent) => {
     e.preventDefault();
-    const subjectText = `[Kinetix v1.6.0] ${rating}/5 - ${category}`;
+    const subjectText = `[Kinetix v1.6.1] ${rating}/5 - ${category}`;
     const bodyText = buildFormattedBody(true);
     const mailtoUrl = `mailto:me@arham.dev?subject=${encodeURIComponent(
       subjectText
@@ -138,7 +138,7 @@ export const AboutFeedbackModal: React.FC<AboutFeedbackModalProps> = ({
               <h2 className="text-sm font-bold text-white flex items-center gap-2">
                 About Kinetix & Rate Experience
                 <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-blue-500/15 text-blue-300 border border-blue-500/30">
-                  v1.6.0
+                  v1.6.1
                 </span>
               </h2>
             </div>

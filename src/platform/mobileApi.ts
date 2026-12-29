@@ -39,6 +39,11 @@ interface KinetixMediaNativePlugin {
     player?: string;
   }): Promise<{ ok: boolean; usedPackage: string }>;
   openMagnet(options: { url: string }): Promise<{ ok: boolean }>;
+  openFileOrFolder(options: { path?: string }): Promise<{ ok: boolean; location: string }>;
+  exportToDownloads(options: { path: string; fileName?: string }): Promise<{
+    ok: boolean;
+    location: string;
+  }>;
 }
 
 const KinetixMedia = registerPlugin<KinetixMediaNativePlugin>('KinetixMedia');
@@ -871,6 +876,22 @@ export function createMobileKinetixApi(): KinetixElectronAPI {
         progress: true,
       })
         .then(async (res) => {
+          let finalPath = res.path || destPath;
+          let savedLabel = 'Saved in App Data/Kinetix';
+          if (Capacitor.getPlatform() === 'android' && res.path) {
+            try {
+              const exported = await KinetixMedia.exportToDownloads({
+                path: res.path,
+                fileName: safeName,
+              });
+              if (exported?.ok) {
+                finalPath = exported.location || finalPath;
+                savedLabel = 'Saved in Downloads/Kinetix';
+              }
+            } catch {
+              // keep app-data path if export fails
+            }
+          }
           const list = await getTasks();
           const done = list.map((t) =>
             t.gid === task.gid
@@ -879,8 +900,9 @@ export function createMobileKinetixApi(): KinetixElectronAPI {
                   status: 'complete' as const,
                   progress: 100,
                   downloadSpeed: 0,
-                  filePath: res.path || destPath,
-                  subtitleStatus: 'Saved in App Data/Kinetix',
+                  filePath: finalPath,
+                  targetDir: 'Downloads/Kinetix',
+                  subtitleStatus: savedLabel,
                 }
               : t
           );
@@ -1168,7 +1190,17 @@ export function createMobileKinetixApi(): KinetixElectronAPI {
       await writeJson(SETTINGS_KEY, next);
       return next;
     },
-    openFolder: async () => false,
+    openFolder: async (filePathOrDir?: string) => {
+      if (Capacitor.getPlatform() === 'android') {
+        try {
+          const res = await KinetixMedia.openFileOrFolder({ path: filePathOrDir || '' });
+          return Boolean(res?.ok);
+        } catch {
+          return false;
+        }
+      }
+      return false;
+    },
     selectFolder: async () => null,
     openExternal: async (url: string) => {
       try {
