@@ -20,6 +20,7 @@ import org.libtorrent4j.Sha1Hash;
 import org.libtorrent4j.TorrentFlags;
 import org.libtorrent4j.TorrentHandle;
 import org.libtorrent4j.TorrentStatus;
+import org.libtorrent4j.swig.error_code;
 
 import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
@@ -345,12 +346,12 @@ public class KinetixMediaPlugin extends Plugin {
                 SessionManager sm = ensureTorrentSession();
                 File saveDir = getTorrentDownloadDir();
                 AddTorrentParams params = AddTorrentParams.parseMagnetUri(magnetUri);
-                params.savePath(saveDir.getAbsolutePath());
-                ErrorCode ec = new ErrorCode();
+                params.setSavePath(saveDir.getAbsolutePath());
+                ErrorCode ec = new ErrorCode(new error_code());
                 SessionHandle sh = new SessionHandle(sm.swig());
                 TorrentHandle handle = sh.addTorrent(params, ec);
-                if (ec.value() != 0 || handle == null || !handle.isValid()) {
-                    call.reject("Failed to add magnet: " + ec.message());
+                if (ec.isError() || handle == null || !handle.isValid()) {
+                    call.reject("Failed to add magnet: " + ec.getMessage());
                     return;
                 }
                 handle.unsetFlags(TorrentFlags.PAUSED);
@@ -439,7 +440,8 @@ public class KinetixMediaPlugin extends Plugin {
                 TorrentStatus st = h.status();
                 JSObject obj = new JSObject();
                 obj.put("gid", gid);
-                obj.put("fileName", h.name() != null && !h.name().isEmpty() ? h.name() : gid);
+                String tName = st.name();
+                obj.put("fileName", tName != null && !tName.isEmpty() ? tName : gid);
                 obj.put("totalLength", st.totalWanted());
                 obj.put("completedLength", st.totalWantedDone());
                 obj.put("progress", Math.min(100.0, st.progress() * 100.0));
@@ -448,7 +450,7 @@ public class KinetixMediaPlugin extends Plugin {
                 obj.put("numSeeders", st.numSeeds());
                 obj.put("connections", st.numPeers());
                 obj.put("saveDir", gidToSaveDir.getOrDefault(gid, ""));
-                boolean isPaused = (st.flags().and_(TorrentFlags.PAUSED)).nonZero();
+                boolean isPaused = st.flags().and_(TorrentFlags.PAUSED).non_zero();
                 String statusStr = st.isFinished() || st.isSeeding()
                         ? "complete"
                         : isPaused
