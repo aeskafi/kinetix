@@ -3,6 +3,7 @@ package com.kinetix.mediamanager;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Environment;
 
 import com.getcapacitor.JSArray;
@@ -124,9 +125,9 @@ public class KinetixMediaPlugin extends Plugin {
         return proxyPort;
     }
 
-    private String buildProxyUrl(String target, String ref, String org) throws Exception {
+    private String buildProxyUrl(String target, String ref, String org, boolean forcePlaylist) throws Exception {
         String lower = target.toLowerCase();
-        String path = lower.contains(".m3u8") ? "/hls/playlist.m3u8" : "/hls/seg.ts";
+        String path = (forcePlaylist || lower.contains(".m3u8")) ? "/hls/playlist.m3u8" : "/hls/seg.ts";
         StringBuilder sb = new StringBuilder();
         sb.append("http://127.0.0.1:").append(proxyPort).append(path).append("?url=")
                 .append(URLEncoder.encode(target, "UTF-8"));
@@ -137,6 +138,10 @@ public class KinetixMediaPlugin extends Plugin {
             sb.append("&org=").append(URLEncoder.encode(org, "UTF-8"));
         }
         return sb.toString();
+    }
+
+    private String buildProxyUrl(String target, String ref, String org) throws Exception {
+        return buildProxyUrl(target, ref, org, false);
     }
 
     private Map<String, String> unwrapProxyUrl(String url, String ref, String org) {
@@ -185,6 +190,7 @@ public class KinetixMediaPlugin extends Plugin {
         Pattern uriPattern = Pattern.compile("URI=\"([^\"]+)\"");
         StringBuilder out = new StringBuilder();
         String[] lines = playlist.split("\\r?\\n");
+        boolean nextLineIsPlaylist = false;
         for (String raw : lines) {
             String line = raw.trim();
             if (line.isEmpty()) {
@@ -192,12 +198,17 @@ public class KinetixMediaPlugin extends Plugin {
                 continue;
             }
             if (line.startsWith("#")) {
+                boolean isMediaPlaylistTag = line.startsWith("#EXT-X-MEDIA:")
+                        || line.startsWith("#EXT-X-I-FRAME-STREAM-INF:");
+                if (line.startsWith("#EXT-X-STREAM-INF:")) {
+                    nextLineIsPlaylist = true;
+                }
                 Matcher m = uriPattern.matcher(raw);
                 StringBuffer sb = new StringBuffer();
                 while (m.find()) {
                     try {
                         String abs = resolveUri(m.group(1), baseUrl);
-                        String proxied = buildProxyUrl(abs, ref, org);
+                        String proxied = buildProxyUrl(abs, ref, org, isMediaPlaylistTag);
                         m.appendReplacement(sb, Matcher.quoteReplacement("URI=\"" + proxied + "\""));
                     } catch (Exception ignored) {
                         m.appendReplacement(sb, Matcher.quoteReplacement(m.group(0)));
@@ -208,10 +219,11 @@ public class KinetixMediaPlugin extends Plugin {
             } else {
                 try {
                     String abs = resolveUri(line, baseUrl);
-                    out.append(buildProxyUrl(abs, ref, org)).append('\n');
+                    out.append(buildProxyUrl(abs, ref, org, nextLineIsPlaylist)).append('\n');
                 } catch (Exception e) {
                     out.append(line).append('\n');
                 }
+                nextLineIsPlaylist = false;
             }
         }
         return out.toString();
@@ -249,201 +261,241 @@ public class KinetixMediaPlugin extends Plugin {
         }
     }
 
+    private void writeChunk(OutputStream out, byte[] data, int len) throws Exception {
+        String sizeHex = Integer.toHexString(len) + "\r\n";
+        out.write(sizeHex.getBytes(StandardCharsets.US_ASCII));
+        out.write(data, 0, len);
+        out.write("\r\n".getBytes(StandardCharsets.US_ASCII));
+    }
+
     private void handleClient(Socket client) {
-        try (Socket sock = client;
-             BufferedReader reader = new BufferedReader(
-                     new InputStreamReader(sock.getInputStream(), StandardCharsets.UTF_8));
-             OutputStream out = sock.getOutputStream()) {
+        try (Socket sock = client) {
+            sock.setTcpNoDelay(true);
+            sock.setSoTimeout(30000);
+            BufferedReader reader = new BufferedReader(
+                    new InputStreamReader(sock.getInputStream(), StandardCharsets.UTF_8));
+            OutputStream out = sock.getOutputStream();
 
-            String requestLine = reader.readLine();
-            if (requestLine == null || requestLine.isEmpty()) return;
-            String[] parts = requestLine.split(" ");
-            if (parts.length < 2) return;
+            // Support HTTP/1.1 persistent keep-alive connections so VLC does not
+            // stall or drop segments when reusing sockets across HLS chunks.
+            while (!sock.isClosed()) {
+                String requestLine = reader.readLine();
+                if (requestLine == null || requestLine.isEmpty()) break;
+                String[] parts = requestLine.split(" ");
+                if (parts.length < 2) break;
 
-            String method = parts[0];
-            String fullPath = parts[1];
+                String method = parts[0];
+                String fullPath = parts[1];
+                String httpVersion = parts.length >= 3 ? parts[2] : "HTTP/1.1";
 
-            String rangeHeader = null;
-            String hLine;
-            while ((hLine = reader.readLine()) != null && !hLine.isEmpty()) {
-                if (hLine.toLowerCase().startsWith("range:")) {
-                    rangeHeader = hLine.substring(6).trim();
+                String rangeHeader = null;
+                boolean keepAlive = !"HTTP/1.0".equalsIgnoreCase(httpVersion);
+                String hLine;
+                while ((hLine = reader.readLine()) != null && !hLine.isEmpty()) {
+                    String low = hLine.toLowerCase();
+                    if (low.startsWith("range:")) {
+                        rangeHeader = hLine.substring(6).trim();
+                    } else if (low.startsWith("connection:")) {
+                        String val = hLine.substring(11).trim().toLowerCase();
+                        keepAlive = val.contains("keep-alive");
+                    }
                 }
-            }
+                String connHeader = keepAlive ? "keep-alive" : "close";
 
-            if ("OPTIONS".equalsIgnoreCase(method)) {
-                String hdr = "HTTP/1.1 204 No Content\r\n"
-                        + "Access-Control-Allow-Origin: *\r\n"
-                        + "Access-Control-Allow-Methods: GET, HEAD, OPTIONS\r\n"
-                        + "Access-Control-Allow-Headers: *\r\n"
-                        + "Connection: close\r\n\r\n";
-                out.write(hdr.getBytes(StandardCharsets.UTF_8));
-                out.flush();
-                return;
-            }
-
-            int qIdx = fullPath.indexOf('?');
-            String query = qIdx >= 0 ? fullPath.substring(qIdx + 1) : "";
-            Map<String, String> params = parseQuery(query);
-            String target = params.get("url");
-            String ref = params.get("ref");
-            String org = params.get("org");
-
-            if (target == null || (!target.startsWith("http://") && !target.startsWith("https://"))) {
-                writeSimpleResponse(out, "400 Bad Request", "Invalid target URL");
-                return;
-            }
-
-            HttpURLConnection conn = null;
-            try {
-                conn = (HttpURLConnection) new URL(target).openConnection();
-                conn.setInstanceFollowRedirects(true);
-                conn.setConnectTimeout(15000);
-                conn.setReadTimeout(30000);
-                if ("HEAD".equalsIgnoreCase(method)) {
-                    conn.setRequestMethod("HEAD");
-                }
-                conn.setRequestProperty("User-Agent", USER_AGENT);
-                if (ref != null && !ref.isEmpty()) conn.setRequestProperty("Referer", ref);
-                if (org != null && !org.isEmpty()) conn.setRequestProperty("Origin", org);
-                if (rangeHeader != null && !rangeHeader.isEmpty()) {
-                    conn.setRequestProperty("Range", rangeHeader);
+                if ("OPTIONS".equalsIgnoreCase(method)) {
+                    String hdr = "HTTP/1.1 204 No Content\r\n"
+                            + "Access-Control-Allow-Origin: *\r\n"
+                            + "Access-Control-Allow-Methods: GET, HEAD, OPTIONS\r\n"
+                            + "Access-Control-Allow-Headers: *\r\n"
+                            + "Content-Length: 0\r\n"
+                            + "Connection: " + connHeader + "\r\n\r\n";
+                    out.write(hdr.getBytes(StandardCharsets.UTF_8));
+                    out.flush();
+                    if (!keepAlive) break;
+                    continue;
                 }
 
-                int code = conn.getResponseCode();
-                String contentType = conn.getContentType();
-                String lowerTarget = target.toLowerCase();
-                String lowerCt = contentType != null ? contentType.toLowerCase() : "";
-                boolean isM3u8 = lowerTarget.contains(".m3u8") || lowerCt.contains("mpegurl");
+                int qIdx = fullPath.indexOf('?');
+                String query = qIdx >= 0 ? fullPath.substring(qIdx + 1) : "";
+                Map<String, String> params = parseQuery(query);
+                String target = params.get("url");
+                String ref = params.get("ref");
+                String org = params.get("org");
 
-                if ("HEAD".equalsIgnoreCase(method)) {
+                if (target == null || (!target.startsWith("http://") && !target.startsWith("https://"))) {
+                    writeSimpleResponse(out, "400 Bad Request", "Invalid target URL");
+                    break;
+                }
+
+                HttpURLConnection conn = null;
+                try {
+                    conn = (HttpURLConnection) new URL(target).openConnection();
+                    conn.setInstanceFollowRedirects(true);
+                    conn.setConnectTimeout(15000);
+                    conn.setReadTimeout(30000);
+                    if ("HEAD".equalsIgnoreCase(method)) {
+                        conn.setRequestMethod("HEAD");
+                    }
+                    conn.setRequestProperty("User-Agent", USER_AGENT);
+                    // Prevent gzip mismatch between upstream Content-Length and raw bytes
+                    conn.setRequestProperty("Accept-Encoding", "identity");
+                    if (ref != null && !ref.isEmpty()) conn.setRequestProperty("Referer", ref);
+                    if (org != null && !org.isEmpty()) conn.setRequestProperty("Origin", org);
+                    if (rangeHeader != null && !rangeHeader.isEmpty()) {
+                        conn.setRequestProperty("Range", rangeHeader);
+                    }
+
+                    int code = conn.getResponseCode();
+                    String contentType = conn.getContentType();
+                    String lowerTarget = target.toLowerCase();
+                    String lowerCt = contentType != null ? contentType.toLowerCase() : "";
+                    boolean isM3u8 = lowerTarget.contains(".m3u8") || lowerCt.contains("mpegurl");
+                    long contentLen = conn.getContentLengthLong();
+
+                    if ("HEAD".equalsIgnoreCase(method)) {
+                        String reason = code == 206 ? "Partial Content" : code == 200 ? "OK" : "Upstream";
+                        String outCt = isM3u8 ? "application/vnd.apple.mpegurl" : "video/mp2t";
+                        StringBuilder hdr = new StringBuilder();
+                        hdr.append("HTTP/1.1 ").append(code).append(" ").append(reason).append("\r\n");
+                        hdr.append("Content-Type: ").append(outCt).append("\r\n");
+                        if (contentLen >= 0) {
+                            hdr.append("Accept-Ranges: bytes\r\n");
+                            hdr.append("Content-Length: ").append(contentLen).append("\r\n");
+                        }
+                        hdr.append("Cache-Control: no-store\r\n");
+                        hdr.append("Access-Control-Allow-Origin: *\r\n");
+                        hdr.append("Connection: ").append(connHeader).append("\r\n\r\n");
+                        out.write(hdr.toString().getBytes(StandardCharsets.UTF_8));
+                        out.flush();
+                        if (!keepAlive) break;
+                        continue;
+                    }
+
+                    InputStream in = code >= 400 ? conn.getErrorStream() : conn.getInputStream();
+                    if (in == null) {
+                        writeSimpleResponse(out, code + " Upstream Error", "Empty response");
+                        break;
+                    }
+
+                    if (isM3u8 && code >= 200 && code < 300) {
+                        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+                        byte[] buf = new byte[8192];
+                        int n;
+                        while ((n = in.read(buf)) != -1) {
+                            baos.write(buf, 0, n);
+                        }
+                        in.close();
+                        String text = baos.toString("UTF-8");
+                        String effectiveUrl = conn.getURL() != null ? conn.getURL().toString() : target;
+                        String rewritten = rewriteM3u8(text, effectiveUrl, ref, org);
+                        byte[] bodyBytes = rewritten.getBytes(StandardCharsets.UTF_8);
+                        String hdr = "HTTP/1.1 200 OK\r\n"
+                                + "Content-Type: application/vnd.apple.mpegurl\r\n"
+                                + "Cache-Control: no-store\r\n"
+                                + "Access-Control-Allow-Origin: *\r\n"
+                                + "Content-Length: " + bodyBytes.length + "\r\n"
+                                + "Connection: " + connHeader + "\r\n\r\n";
+                        out.write(hdr.getBytes(StandardCharsets.UTF_8));
+                        out.write(bodyBytes);
+                        out.flush();
+                        if (!keepAlive) break;
+                        continue;
+                    }
+
+                    // Sniff first bytes in case a CDN hides an M3U8 playlist behind a fake MIME type
+                    byte[] peek = new byte[16384];
+                    int firstRead = in.read(peek);
+                    if (firstRead <= 0) {
+                        in.close();
+                        writeSimpleResponse(out, code + " Upstream Error", "Empty stream");
+                        break;
+                    }
+                    if (code >= 200 && code < 300 && firstRead >= 7
+                            && peek[0] == '#' && peek[1] == 'E' && peek[2] == 'X'
+                            && peek[3] == 'T' && peek[4] == 'M' && peek[5] == '3'
+                            && peek[6] == 'U') {
+                        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+                        baos.write(peek, 0, firstRead);
+                        byte[] buf = new byte[8192];
+                        int n;
+                        while ((n = in.read(buf)) != -1) {
+                            baos.write(buf, 0, n);
+                        }
+                        in.close();
+                        String text = baos.toString("UTF-8");
+                        String effectiveUrl = conn.getURL() != null ? conn.getURL().toString() : target;
+                        String rewritten = rewriteM3u8(text, effectiveUrl, ref, org);
+                        byte[] bodyBytes = rewritten.getBytes(StandardCharsets.UTF_8);
+                        String hdr = "HTTP/1.1 200 OK\r\n"
+                                + "Content-Type: application/vnd.apple.mpegurl\r\n"
+                                + "Cache-Control: no-store\r\n"
+                                + "Access-Control-Allow-Origin: *\r\n"
+                                + "Content-Length: " + bodyBytes.length + "\r\n"
+                                + "Connection: " + connHeader + "\r\n\r\n";
+                        out.write(hdr.getBytes(StandardCharsets.UTF_8));
+                        out.write(bodyBytes);
+                        out.flush();
+                        if (!keepAlive) break;
+                        continue;
+                    }
+
+                    // Normalize disguised CDN MIME types (e.g. image/jpeg, text/html) to video/mp2t
+                    // so Android VLC's demuxer does not choke or mute audio mid-playback.
+                    String outContentType = contentType;
+                    if (outContentType == null || lowerCt.startsWith("image/")
+                            || lowerCt.startsWith("text/html")
+                            || lowerCt.startsWith("text/plain")
+                            || lowerCt.equals("application/octet-stream")) {
+                        outContentType = lowerTarget.contains(".m4s") || lowerTarget.contains(".mp4")
+                                ? "video/mp4"
+                                : "video/mp2t";
+                    }
+
+                    boolean useChunked = contentLen < 0 && keepAlive;
                     String reason = code == 206 ? "Partial Content" : code == 200 ? "OK" : "Upstream";
-                    String outCt = isM3u8 ? "application/vnd.apple.mpegurl" : "video/mp2t";
                     StringBuilder hdr = new StringBuilder();
                     hdr.append("HTTP/1.1 ").append(code).append(" ").append(reason).append("\r\n");
-                    hdr.append("Content-Type: ").append(outCt).append("\r\n");
-                    hdr.append("Accept-Ranges: bytes\r\n");
+                    hdr.append("Content-Type: ").append(outContentType).append("\r\n");
+                    if (contentLen >= 0) {
+                        hdr.append("Accept-Ranges: bytes\r\n");
+                        String contentRange = conn.getHeaderField("Content-Range");
+                        if (contentRange != null) {
+                            hdr.append("Content-Range: ").append(contentRange).append("\r\n");
+                        }
+                        hdr.append("Content-Length: ").append(contentLen).append("\r\n");
+                    } else if (useChunked) {
+                        hdr.append("Transfer-Encoding: chunked\r\n");
+                    }
                     hdr.append("Cache-Control: no-store\r\n");
                     hdr.append("Access-Control-Allow-Origin: *\r\n");
-                    long contentLen = conn.getContentLengthLong();
-                    if (contentLen >= 0) {
-                        hdr.append("Content-Length: ").append(contentLen).append("\r\n");
-                    }
-                    hdr.append("Connection: close\r\n\r\n");
+                    hdr.append("Connection: ").append(connHeader).append("\r\n\r\n");
                     out.write(hdr.toString().getBytes(StandardCharsets.UTF_8));
-                    out.flush();
-                    return;
-                }
 
-                InputStream in = code >= 400 ? conn.getErrorStream() : conn.getInputStream();
-                if (in == null) {
-                    writeSimpleResponse(out, code + " Upstream Error", "Empty response");
-                    return;
-                }
-
-                if (isM3u8 && code >= 200 && code < 300) {
-                    ByteArrayOutputStream baos = new ByteArrayOutputStream();
-                    byte[] buf = new byte[8192];
-                    int n;
-                    while ((n = in.read(buf)) != -1) {
-                        baos.write(buf, 0, n);
+                    if (useChunked) {
+                        writeChunk(out, peek, firstRead);
+                        byte[] buf = new byte[16384];
+                        int n;
+                        while ((n = in.read(buf)) != -1) {
+                            writeChunk(out, buf, n);
+                        }
+                        out.write("0\r\n\r\n".getBytes(StandardCharsets.US_ASCII));
+                    } else {
+                        out.write(peek, 0, firstRead);
+                        byte[] buf = new byte[16384];
+                        int n;
+                        while ((n = in.read(buf)) != -1) {
+                            out.write(buf, 0, n);
+                        }
                     }
                     in.close();
-                    String text = baos.toString("UTF-8");
-                    String effectiveUrl = conn.getURL() != null ? conn.getURL().toString() : target;
-                    String rewritten = rewriteM3u8(text, effectiveUrl, ref, org);
-                    byte[] bodyBytes = rewritten.getBytes(StandardCharsets.UTF_8);
-                    String hdr = "HTTP/1.1 200 OK\r\n"
-                            + "Content-Type: application/vnd.apple.mpegurl\r\n"
-                            + "Cache-Control: no-store\r\n"
-                            + "Access-Control-Allow-Origin: *\r\n"
-                            + "Content-Length: " + bodyBytes.length + "\r\n"
-                            + "Connection: close\r\n\r\n";
-                    out.write(hdr.getBytes(StandardCharsets.UTF_8));
-                    out.write(bodyBytes);
                     out.flush();
-                    return;
-                }
-
-                // Sniff first bytes in case a CDN hides an M3U8 playlist behind a fake MIME type
-                byte[] peek = new byte[16384];
-                int firstRead = in.read(peek);
-                if (firstRead <= 0) {
-                    in.close();
-                    writeSimpleResponse(out, code + " Upstream Error", "Empty stream");
-                    return;
-                }
-                if (code >= 200 && code < 300 && firstRead >= 7
-                        && peek[0] == '#' && peek[1] == 'E' && peek[2] == 'X'
-                        && peek[3] == 'T' && peek[4] == 'M' && peek[5] == '3'
-                        && peek[6] == 'U') {
-                    ByteArrayOutputStream baos = new ByteArrayOutputStream();
-                    baos.write(peek, 0, firstRead);
-                    byte[] buf = new byte[8192];
-                    int n;
-                    while ((n = in.read(buf)) != -1) {
-                        baos.write(buf, 0, n);
-                    }
-                    in.close();
-                    String text = baos.toString("UTF-8");
-                    String effectiveUrl = conn.getURL() != null ? conn.getURL().toString() : target;
-                    String rewritten = rewriteM3u8(text, effectiveUrl, ref, org);
-                    byte[] bodyBytes = rewritten.getBytes(StandardCharsets.UTF_8);
-                    String hdr = "HTTP/1.1 200 OK\r\n"
-                            + "Content-Type: application/vnd.apple.mpegurl\r\n"
-                            + "Cache-Control: no-store\r\n"
-                            + "Access-Control-Allow-Origin: *\r\n"
-                            + "Content-Length: " + bodyBytes.length + "\r\n"
-                            + "Connection: close\r\n\r\n";
-                    out.write(hdr.getBytes(StandardCharsets.UTF_8));
-                    out.write(bodyBytes);
-                    out.flush();
-                    return;
-                }
-
-                // Normalize disguised CDN MIME types (e.g. image/jpeg, text/html) to video/mp2t
-                // so Android VLC's demuxer does not choke or mute audio mid-playback.
-                String outContentType = contentType;
-                if (outContentType == null || lowerCt.startsWith("image/")
-                        || lowerCt.startsWith("text/html")
-                        || lowerCt.startsWith("text/plain")
-                        || lowerCt.equals("application/octet-stream")) {
-                    outContentType = lowerTarget.contains(".m4s") || lowerTarget.contains(".mp4")
-                            ? "video/mp4"
-                            : "video/mp2t";
-                }
-
-                String reason = code == 206 ? "Partial Content" : code == 200 ? "OK" : "Upstream";
-                StringBuilder hdr = new StringBuilder();
-                hdr.append("HTTP/1.1 ").append(code).append(" ").append(reason).append("\r\n");
-                hdr.append("Content-Type: ").append(outContentType).append("\r\n");
-                hdr.append("Accept-Ranges: bytes\r\n");
-                hdr.append("Cache-Control: no-store\r\n");
-                String contentRange = conn.getHeaderField("Content-Range");
-                if (contentRange != null) {
-                    hdr.append("Content-Range: ").append(contentRange).append("\r\n");
-                }
-                long contentLen = conn.getContentLengthLong();
-                if (contentLen >= 0) {
-                    hdr.append("Content-Length: ").append(contentLen).append("\r\n");
-                }
-                hdr.append("Access-Control-Allow-Origin: *\r\n");
-                hdr.append("Connection: close\r\n\r\n");
-                out.write(hdr.toString().getBytes(StandardCharsets.UTF_8));
-
-                out.write(peek, 0, firstRead);
-                byte[] buf = new byte[16384];
-                int n;
-                while ((n = in.read(buf)) != -1) {
-                    out.write(buf, 0, n);
-                }
-                in.close();
-                out.flush();
-            } finally {
-                if (conn != null) {
-                    try {
-                        conn.disconnect();
-                    } catch (Exception ignored) {
+                    if (!keepAlive) break;
+                } finally {
+                    if (conn != null) {
+                        try {
+                            conn.disconnect();
+                        } catch (Exception ignored) {
+                        }
                     }
                 }
             }
@@ -674,6 +726,18 @@ public class KinetixMediaPlugin extends Plugin {
             return;
         }
         try {
+            if (url.startsWith("http://127.0.0.1:")) {
+                try {
+                    Intent svc = new Intent(getContext(), KinetixProxyService.class);
+                    svc.setAction(KinetixProxyService.ACTION_START);
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        getContext().startForegroundService(svc);
+                    } else {
+                        getContext().startService(svc);
+                    }
+                } catch (Exception ignored) {
+                }
+            }
             Intent intent = new Intent(Intent.ACTION_VIEW);
             String mimeType = url.toLowerCase().contains(".m3u8")
                     ? "application/vnd.apple.mpegurl"
@@ -728,6 +792,12 @@ public class KinetixMediaPlugin extends Plugin {
 
     @Override
     protected void handleOnDestroy() {
+        try {
+            Intent svc = new Intent(getContext(), KinetixProxyService.class);
+            svc.setAction(KinetixProxyService.ACTION_STOP);
+            getContext().startService(svc);
+        } catch (Exception ignored) {
+        }
         try {
             synchronized (sessionLock) {
                 torrentSessionHandle = null;
