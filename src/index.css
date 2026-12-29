@@ -12,10 +12,10 @@
   }
 
   html.light {
-    --kx-bg: #f1f5f9;
+    --kx-bg: #f4f6fa;
     --kx-panel: #ffffff;
     --kx-card: #f8fafc;
-    --kx-border: #cbd5e1;
+    --kx-border: #e2e8f0;
     --kx-text: #0f172a;
   }
 
@@ -120,8 +120,11 @@
    ============================================================================ */
 
 /* 1. Primary Canvas & Recessed Surfaces */
+html.light .bg-\[\#070a0f\],
+html.light .bg-\[\#080b11\],
 html.light .bg-\[\#090c12\],
 html.light .bg-\[\#090d16\],
+html.light .bg-\[\#0a0f1a\],
 html.light .bg-\[\#0b0e14\],
 html.light .bg-\[\#0b0f17\],
 html.light .bg-\[\#0b0f17\]\/95,
@@ -129,8 +132,11 @@ html.light .bg-\[\#0b1019\],
 html.light .bg-\[\#0c1018\],
 html.light .bg-\[\#0c111c\],
 html.light .bg-\[\#0d111a\],
-html.light .bg-\[\#0d121b\] {
-  background-color: #f1f5f9 !important;
+html.light .bg-\[\#0d121b\],
+html.light .bg-\[\#0e131d\],
+html.light .bg-slate-950,
+html.light .bg-slate-950\/50 {
+  background-color: #f4f6fa !important;
 }
 
 /* 2. Elevated Panels, Cards, Modals & Sticky Headers */
@@ -138,20 +144,32 @@ html.light .bg-\[\#0f1420\],
 html.light .bg-\[\#101520\],
 html.light .bg-\[\#101520\]\/80,
 html.light .bg-\[\#101520\]\/60,
+html.light .bg-\[\#101520\]\/90,
+html.light .bg-\[\#101520\]\/95,
 html.light .bg-\[\#111621\],
-html.light .bg-\[\#111726\] {
+html.light .bg-\[\#111726\],
+html.light .bg-\[\#121826\],
+html.light .bg-\[\#131926\],
+html.light .bg-slate-900,
+html.light .bg-slate-900\/50,
+html.light .bg-slate-900\/80 {
   background-color: #ffffff !important;
 }
 
-/* 3. Interactive Secondary Buttons & Chips */
+/* 3. Interactive Secondary Buttons, Chips & Inputs */
 html.light .bg-\[\#141a28\],
 html.light .bg-\[\#141b29\],
+html.light .bg-\[\#151c2b\],
 html.light .bg-\[\#161c2a\],
 html.light .bg-\[\#161e2e\],
+html.light .bg-\[\#182030\],
+html.light .bg-\[\#1a2232\],
 html.light .bg-slate-800,
+html.light .bg-slate-800\/60,
+html.light .bg-slate-800\/80,
 html.light .bg-slate-800\/90,
 html.light .bg-slate-700\/50 {
-  background-color: #e2e8f0 !important;
+  background-color: #eef2f7 !important;
 }
 
 /* 4. Hover States for Rows & Buttons */
@@ -168,12 +186,15 @@ html.light .hover\:bg-\[\#1c2538\]:hover,
 html.light .hover\:bg-\[\#1e293f\]:hover,
 html.light .hover\:bg-\[\#1f293d\]:hover,
 html.light .hover\:bg-\[\#222e47\]:hover,
+html.light .hover\:bg-slate-800:hover,
+html.light .hover\:bg-slate-700:hover,
 html.light .group:hover .group-hover\:bg-\[\#141c2c\]\/95 {
-  background-color: #e2e8f0 !important;
+  background-color: #e4eaf3 !important;
 }
 
 html.light .hover\:bg-red-950\/60:hover,
-html.light .bg-red-950\/50 {
+html.light .bg-red-950\/50,
+html.light .bg-red-950\/30 {
   background-color: #fee2e2 !important;
 }
 
@@ -184,7 +205,7 @@ html.light .bg-purple-950\/30 {
   background-color: #f3e8ff !important;
 }
 
-/* 5. Crisp Borders & Table Dividers */
+/* 5. Crisp Subtle Borders & Table Dividers */
 html.light .border-\[\#1f293d\],
 html.light .border-\[\#222b3d\],
 html.light .border-\[\#222d42\],
@@ -193,22 +214,24 @@ html.light .border-\[\#24314a\],
 html.light .border-\[\#25324a\],
 html.light .border-\[\#26344d\],
 html.light .border-\[\#2a3954\],
-html.light .border-slate-600 {
-  border-color: #cbd5e1 !important;
+html.light .border-slate-600,
+html.light .border-slate-700,
+html.light .border-slate-800 {
+  border-color: #e2e8f0 !important;
 }
 
 html.light .hover\:border-\[\#2c3a57\]:hover {
-  border-color: #94a3b8 !important;
+  border-color: #cbd5e1 !important;
 }
 
 html.light .divide-\[\#151d2c\] > :not([hidden]) ~ :not([hidden]),
 html.light .divide-\[\#161f30\] > :not([hidden]) ~ :not([hidden]),
 html.light .divide-\[\#182030\] > :not([hidden]) ~ :not([hidden]),
 html.light .divide-\[\#1a2232\] > :not([hidden]) ~ :not([hidden]) {
-  border-color: #e2e8f0 !important;
+  border-color: #edf1f7 !important;
 }
 
-/* 6. High-Contrast Typography for Easy Daylight Reading */
+/* 6. High-Contrast Typography & Inputs for Easy Daylight Reading */
 html.light .text-white,
 html.light .text-slate-100,
 html.light .text-slate-200 {
@@ -216,45 +239,48 @@ html.light .text-slate-200 {
 }
 
 html.light .text-slate-300 {
-  color: #1e293b !important;
+  color: #334155 !important;
 }
 
 html.light .text-slate-400 {
   color: #475569 !important;
 }
 
-html.light .text-slate-500 {
+html.light .text-slate-500,
+html.light .text-slate-600 {
   color: #64748b !important;
 }
 
-/* Preserve crisp light ink inside dark cinematic spotlight banner & video stage */
-html.light .kinetix-spotlight .text-white,
-html.light .kinetix-spotlight .text-slate-100 {
-  color: #ffffff !important;
-}
-html.light .kinetix-spotlight .text-slate-300 {
-  color: #cbd5e1 !important;
-}
-html.light .kinetix-spotlight .text-slate-400 {
-  color: #94a3b8 !important;
-}
-html.light .kinetix-spotlight .bg-\[\#161e2e\]\/90 {
-  background-color: rgba(22, 30, 46, 0.92) !important;
-  color: #f8fafc !important;
-}
-html.light .kinetix-spotlight .bg-\[\#0b101a\]\/75 {
-  background-color: rgba(11, 16, 26, 0.8) !important;
+html.light input,
+html.light select,
+html.light textarea {
+  color: #0f172a;
 }
 
-/* Keep white text inside solid primary CTA buttons & brand badges */
+html.light input::placeholder,
+html.light textarea::placeholder {
+  color: #94a3b8 !important;
+}
+
+/* Preserve crisp light ink on solid primary CTA buttons, badges & icons */
 html.light .bg-blue-600,
 html.light .bg-blue-600 span,
+html.light .bg-blue-600 svg,
 html.light .bg-emerald-600,
 html.light .bg-emerald-600 span,
+html.light .bg-emerald-600 svg,
 html.light .bg-purple-600,
 html.light .bg-purple-600 span,
+html.light .bg-purple-600 svg,
+html.light .bg-indigo-600,
+html.light .bg-indigo-600 span,
+html.light .bg-indigo-600 svg,
+html.light .bg-red-600,
+html.light .bg-red-600 span,
+html.light .bg-red-600 svg,
 html.light .bg-amber-600,
 html.light .bg-amber-600 span,
+html.light .bg-amber-600 svg,
 html.light .from-blue-600,
 html.light .from-blue-600 span,
 html.light .from-blue-500,

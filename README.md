@@ -90,10 +90,12 @@ Open **Repos → Import & Export** to export your customized trackers, providers
 - **Multi-Player & CLI Integration:** Auto-detects `ani-cli`, `mpv`, `vlc`, `ffplay`, `ffmpeg`, `yt-dlp`, and `curl`. Play episodes detached in **`mpv`** / **`vlc`** / **`ffplay`**, preview in-app with the built-in HTML5 player, launch/copy the exact `ani-cli` command, or install `ani-cli` in one click to `~/.local/bin/ani-cli` on Linux/macOS.
 - **Queue & Torrent Handoff + Watch History:** Send direct MP4 streams straight into the `aria2c` download queue, hand off to **Discover** to find high-bitrate MKV torrents with auto FA/EN subtitles, and track progress with the local **Continue Watching** shelf.
 
-### 6. Smart Queue UX & Kinetix Mobile (Android & iOS — Capacitor 7)
+### 6. Smart Queue UX, Auto-Updater & Kinetix Mobile (Android & iOS — Capacitor 7)
 - **Responsive Multi-Select Queue:** Per-row checkboxes + Select All with bulk **Resume / Pause / Remove**, sticky **Actions** column, Queue-scoped **Resume All / Pause All / Folder** buttons with intelligent enabled/disabled counts, instant optimistic updates, and a gentle cross-platform **Web Audio completion chime**.
 - **Discover Online Stream Player:** Stream direct HTTP/FOSS and Real-Debrid-resolved magnet releases directly from **Discover** (in-app HTML5 or `mpv`/`VLC`).
-- **Kinetix Mobile (`android/` & `ios/`):** Built with **Capacitor 7** using a non-destructive platform adapter (`src/platform/`), `CapacitorHttp` native networking (bypasses CORS), `@capacitor/preferences` persistence, and a touch-friendly bottom navigation bar with safe-area support. Full guide in [MOBILE.md](./MOBILE.md).
+- **Automatic In-App Update Checker & Branded Splash:** Silently checks GitHub Releases on launch, displays a clean update modal with release notes + one-click platform-matched download (`.apk`, `.AppImage`, `.deb`, `.exe`, `.dmg`), and shows the current version badge right on the startup splash screen.
+- **Refined Dark & Daylight Themes:** High-contrast IDM Pro dark theme and a glare-free modern light palette (`#f4f6fa` canvas, crisp `#ffffff` cards, subtle `#e2e8f0` dividers, accessible badge inks) tuned for both desktop and mobile.
+- **Kinetix Mobile (`android/` & `ios/`):** Built with **Capacitor 7** using a non-destructive platform adapter (`src/platform/`), an **embedded standalone `libtorrent4j` BitTorrent engine** (POSIX disk I/O for Android 11–15 stability — no external torrent app required), in-app `hls.js` playback, local `127.0.0.1` HLS proxy, **persisted Mobile App Lock** (salted SHA-256 PIN / Pattern / Password), localhost-only cleartext `network_security_config.xml`, secret-based release APK signing in CI, and smooth 60fps view/sheet/tab transitions. Full guide in [MOBILE.md](./MOBILE.md).
 
 ---
 

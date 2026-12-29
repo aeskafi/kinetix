@@ -77,6 +77,7 @@ import type {
 const SETTINGS_KEY = 'kinetix_mobile_settings_v1';
 const REPO_KEY = 'kinetix_mobile_repo_v1';
 const TASKS_KEY = 'kinetix_mobile_tasks_v1';
+const SECURITY_KEY = 'kinetix_mobile_security_v1';
 
 const ANILIST_ENDPOINT = 'https://graphql.anilist.co';
 const JIKAN_BASE = 'https://api.jikan.moe/v4';
@@ -499,35 +500,127 @@ export function createMobileKinetixApi(): KinetixElectronAPI {
     }, 1000);
   };
 
-  const mobileSecurityStatus = async (): Promise<SecurityStatus> => {
+  // Real persisted Mobile Security & App Lock state (salted SHA-256)
+  interface MobileSecurityRecord {
+    salt: string;
+    pinHash: string | null;
+    pinLength: number;
+    patternHash: string | null;
+    passwordHash: string | null;
+    primaryMethod: 'PIN' | 'PATTERN' | 'PASSWORD';
+    autoLockMinutes: number;
+    lockOnMinimize: boolean;
+    keepDownloadsActiveWhenLocked: boolean;
+    failedAttempts: number;
+    lockedUntilIso: string | null;
+    lastActivityAt: number;
+  }
+
+  const DEFAULT_SECURITY: MobileSecurityRecord = {
+    salt: `kx-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+    pinHash: null,
+    pinLength: 4,
+    patternHash: null,
+    passwordHash: null,
+    primaryMethod: 'PIN',
+    autoLockMinutes: 0,
+    lockOnMinimize: false,
+    keepDownloadsActiveWhenLocked: true,
+    failedAttempts: 0,
+    lockedUntilIso: null,
+    lastActivityAt: Date.now(),
+  };
+
+  let mobileIsLocked = false;
+  let mobileBootLockChecked = false;
+  const lockStateSubs = new Set<(locked: boolean) => void>();
+
+  const emitLockState = (locked: boolean) => {
+    mobileIsLocked = locked;
+    for (const cb of lockStateSubs) cb(locked);
+  };
+
+  const hashSecret = async (salt: string, value: string): Promise<string> => {
+    const input = `${salt}::${value}`;
+    try {
+      if (typeof crypto !== 'undefined' && crypto.subtle) {
+        const buf = await crypto.subtle.digest(
+          'SHA-256',
+          new TextEncoder().encode(input)
+        );
+        return Array.from(new Uint8Array(buf))
+          .map((b) => b.toString(16).padStart(2, '0'))
+          .join('');
+      }
+    } catch {
+      // fall through
+    }
+    // Lightweight fallback hash for non-secure contexts
+    let h = 2166136261;
+    for (let i = 0; i < input.length; i++) {
+      h ^= input.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return `fnv-${(h >>> 0).toString(16)}`;
+  };
+
+  const readSec = async (): Promise<MobileSecurityRecord> => {
+    const stored = await readJson<Partial<MobileSecurityRecord>>(SECURITY_KEY, {});
+    return { ...DEFAULT_SECURITY, ...stored, salt: stored.salt || DEFAULT_SECURITY.salt };
+  };
+
+  const writeSec = async (rec: MobileSecurityRecord): Promise<void> => {
+    await writeJson(SECURITY_KEY, rec);
+  };
+
+  const pickPrimary = (rec: MobileSecurityRecord): 'PIN' | 'PATTERN' | 'PASSWORD' => {
+    if (rec.primaryMethod === 'PIN' && rec.pinHash) return 'PIN';
+    if (rec.primaryMethod === 'PATTERN' && rec.patternHash) return 'PATTERN';
+    if (rec.primaryMethod === 'PASSWORD' && rec.passwordHash) return 'PASSWORD';
+    if (rec.pinHash) return 'PIN';
+    if (rec.patternHash) return 'PATTERN';
+    if (rec.passwordHash) return 'PASSWORD';
+    return 'PIN';
+  };
+
+  const toSecurityStatus = async (rec?: MobileSecurityRecord): Promise<SecurityStatus> => {
+    const r = rec || (await readSec());
     const s = await readJson<AppSettings>(SETTINGS_KEY, DEFAULT_SETTINGS);
+    const enabled = Boolean(r.pinHash || r.patternHash || r.passwordHash);
+    if (!mobileBootLockChecked) {
+      mobileBootLockChecked = true;
+      if (enabled) mobileIsLocked = true;
+    }
+    if (!enabled) mobileIsLocked = false;
     return {
-      enabled: false,
-      locked: false,
-      primaryMethod: 'PIN',
-      hasPin: false,
-      pinLength: 4,
-      hasPattern: false,
-      hasPassword: false,
+      enabled,
+      locked: enabled && mobileIsLocked,
+      primaryMethod: pickPrimary(r),
+      hasPin: Boolean(r.pinHash),
+      pinLength: r.pinLength || 4,
+      hasPattern: Boolean(r.patternHash),
+      hasPassword: Boolean(r.passwordHash),
       biometricEnabled: false,
       biometric: {
-        available: Capacitor.isNativePlatform(),
-        label: Capacitor.getPlatform() === 'ios' ? 'Face ID / Touch ID' : 'Biometric',
+        available: false,
+        label: Capacitor.getPlatform() === 'ios' ? 'Face ID / Touch ID' : 'Device Biometric',
         platform: Capacitor.getPlatform(),
       },
-      autoLockMinutes: 0,
-      lockOnMinimize: false,
+      autoLockMinutes: r.autoLockMinutes || 0,
+      lockOnMinimize: Boolean(r.lockOnMinimize),
       lockOnSystemSleep: false,
-      keepDownloadsActiveWhenLocked: true,
+      keepDownloadsActiveWhenLocked: r.keepDownloadsActiveWhenLocked !== false,
       vaultEncrypted: false,
       vaultMethods: [],
       safeStorageAvailable: false,
-      failedAttempts: 0,
-      lockedUntilIso: null,
+      failedAttempts: r.failedAttempts || 0,
+      lockedUntilIso: r.lockedUntilIso || null,
       uiLanguage: s.uiLanguage || 'en',
       theme: s.theme || 'dark',
     };
   };
+
+  const mobileSecurityStatus = async (): Promise<SecurityStatus> => toSecurityStatus();
 
   const discoverCinemeta = async (category: DiscoverCategory): Promise<MediaSearchItem[]> => {
     const type = category === 'series' ? 'series' : 'movie';
@@ -1225,27 +1318,164 @@ export function createMobileKinetixApi(): KinetixElectronAPI {
 
     security: {
       getStatus: mobileSecurityStatus,
-      setPin: mobileSecurityStatus,
-      removePin: mobileSecurityStatus,
-      setPattern: mobileSecurityStatus,
-      removePattern: mobileSecurityStatus,
-      setPassword: mobileSecurityStatus,
-      removePassword: mobileSecurityStatus,
-      updatePolicy: mobileSecurityStatus,
-      setVaultEncrypted: mobileSecurityStatus,
-      disableLock: mobileSecurityStatus,
-      lockNow: mobileSecurityStatus,
-      unlock: async () => ({ ok: true, failedAttempts: 0, lockedUntilIso: null }),
-      unlockBiometric: async () => ({ ok: true, failedAttempts: 0, lockedUntilIso: null }),
-      testBiometric: async () => ({ ok: false, error: 'Use device lock on mobile preview.' }),
-      notifyActivity: async () => {},
+      setPin: async (pin: string) => {
+        const clean = (pin || '').trim();
+        if (!/^\d{4,8}$/.test(clean)) {
+          throw new Error('PIN must be 4 to 8 digits.');
+        }
+        const rec = await readSec();
+        rec.pinHash = await hashSecret(rec.salt, clean);
+        rec.pinLength = clean.length;
+        rec.primaryMethod = 'PIN';
+        rec.failedAttempts = 0;
+        rec.lockedUntilIso = null;
+        await writeSec(rec);
+        return toSecurityStatus(rec);
+      },
+      removePin: async () => {
+        const rec = await readSec();
+        rec.pinHash = null;
+        rec.primaryMethod = pickPrimary(rec);
+        await writeSec(rec);
+        return toSecurityStatus(rec);
+      },
+      setPattern: async (pattern: number[]) => {
+        if (!Array.isArray(pattern) || pattern.length < 4) {
+          throw new Error('Pattern must connect at least 4 dots.');
+        }
+        const rec = await readSec();
+        rec.patternHash = await hashSecret(rec.salt, pattern.join('-'));
+        if (!rec.pinHash) rec.primaryMethod = 'PATTERN';
+        rec.failedAttempts = 0;
+        rec.lockedUntilIso = null;
+        await writeSec(rec);
+        return toSecurityStatus(rec);
+      },
+      removePattern: async () => {
+        const rec = await readSec();
+        rec.patternHash = null;
+        rec.primaryMethod = pickPrimary(rec);
+        await writeSec(rec);
+        return toSecurityStatus(rec);
+      },
+      setPassword: async (password: string) => {
+        if (!password || password.length < 4) {
+          throw new Error('Password must be at least 4 characters.');
+        }
+        const rec = await readSec();
+        rec.passwordHash = await hashSecret(rec.salt, password);
+        if (!rec.pinHash && !rec.patternHash) rec.primaryMethod = 'PASSWORD';
+        rec.failedAttempts = 0;
+        rec.lockedUntilIso = null;
+        await writeSec(rec);
+        return toSecurityStatus(rec);
+      },
+      removePassword: async () => {
+        const rec = await readSec();
+        rec.passwordHash = null;
+        rec.primaryMethod = pickPrimary(rec);
+        await writeSec(rec);
+        return toSecurityStatus(rec);
+      },
+      updatePolicy: async (patch) => {
+        const rec = await readSec();
+        if (patch.primaryMethod) rec.primaryMethod = patch.primaryMethod;
+        if (typeof patch.autoLockMinutes === 'number') rec.autoLockMinutes = patch.autoLockMinutes;
+        if (typeof patch.lockOnMinimize === 'boolean') rec.lockOnMinimize = patch.lockOnMinimize;
+        if (typeof patch.keepDownloadsActiveWhenLocked === 'boolean') {
+          rec.keepDownloadsActiveWhenLocked = patch.keepDownloadsActiveWhenLocked;
+        }
+        await writeSec(rec);
+        return toSecurityStatus(rec);
+      },
+      setVaultEncrypted: async () => toSecurityStatus(),
+      disableLock: async () => {
+        const rec = await readSec();
+        rec.pinHash = null;
+        rec.patternHash = null;
+        rec.passwordHash = null;
+        rec.failedAttempts = 0;
+        rec.lockedUntilIso = null;
+        await writeSec(rec);
+        emitLockState(false);
+        return toSecurityStatus(rec);
+      },
+      lockNow: async () => {
+        const rec = await readSec();
+        if (rec.pinHash || rec.patternHash || rec.passwordHash) {
+          emitLockState(true);
+        }
+        return toSecurityStatus(rec);
+      },
+      unlock: async (method, value) => {
+        const rec = await readSec();
+        if (rec.lockedUntilIso) {
+          const until = new Date(rec.lockedUntilIso).getTime();
+          if (Date.now() < until) {
+            return {
+              ok: false,
+              error: 'Too many attempts. Please wait a moment.',
+              failedAttempts: rec.failedAttempts,
+              lockedUntilIso: rec.lockedUntilIso,
+            };
+          }
+          rec.lockedUntilIso = null;
+        }
+        const expected =
+          method === 'PIN'
+            ? rec.pinHash
+            : method === 'PATTERN'
+            ? rec.patternHash
+            : rec.passwordHash;
+        const candidate = await hashSecret(rec.salt, value);
+        if (expected && candidate === expected) {
+          rec.failedAttempts = 0;
+          rec.lockedUntilIso = null;
+          rec.lastActivityAt = Date.now();
+          await writeSec(rec);
+          emitLockState(false);
+          return { ok: true, failedAttempts: 0, lockedUntilIso: null };
+        }
+        rec.failedAttempts = (rec.failedAttempts || 0) + 1;
+        if (rec.failedAttempts >= 5) {
+          rec.lockedUntilIso = new Date(Date.now() + 30_000).toISOString();
+        }
+        await writeSec(rec);
+        return {
+          ok: false,
+          error:
+            rec.failedAttempts >= 5
+              ? 'Locked for 30 seconds after 5 failed attempts.'
+              : 'Incorrect credentials. Try again.',
+          failedAttempts: rec.failedAttempts,
+          lockedUntilIso: rec.lockedUntilIso,
+        };
+      },
+      unlockBiometric: async () => ({
+        ok: false,
+        error: 'Use PIN, Pattern, or Password on this device.',
+        failedAttempts: 0,
+        lockedUntilIso: null,
+      }),
+      testBiometric: async () => ({
+        ok: false,
+        error: 'Biometric prompt requires native keystore setup.',
+      }),
+      notifyActivity: async () => {
+        const rec = await readSec();
+        rec.lastActivityAt = Date.now();
+        await writeSec(rec);
+      },
     },
 
     onTelemetryUpdate: (cb) => {
       telemetrySubs.add(cb);
       return () => telemetrySubs.delete(cb);
     },
-    onLockStateChanged: () => () => {},
+    onLockStateChanged: (cb) => {
+      lockStateSubs.add(cb);
+      return () => lockStateSubs.delete(cb);
+    },
 
     anime: {
       detectTools: async (): Promise<AnimeToolInfo> => ({

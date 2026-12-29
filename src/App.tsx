@@ -35,6 +35,12 @@ import { MediaPreviewModal } from './components/MediaPreviewModal';
 import { RepositoryManagerModal } from './components/RepositoryManagerModal';
 import { LockScreen } from './components/LockScreen';
 import { MobileBottomNav } from './components/MobileBottomNav';
+import {
+  UpdateModal,
+  checkForLatestUpdate,
+  type UpdateInfo,
+} from './components/UpdateModal';
+import { APP_VERSION } from './utils/version';
 
 const DEFAULT_SETTINGS: AppSettings = {
   theme: 'dark',
@@ -123,6 +129,7 @@ export const App: React.FC = () => {
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [settingsInitialTab, setSettingsInitialTab] = useState<'general' | 'security'>('general');
   const [isAboutModalOpen, setIsAboutModalOpen] = useState(false);
+  const [availableUpdate, setAvailableUpdate] = useState<UpdateInfo | null>(null);
   const [subPreview, setSubPreview] = useState<{
     imdbId: string;
     releaseTitle: string;
@@ -511,10 +518,44 @@ export const App: React.FC = () => {
     );
   };
 
+  // Silent background check for newer GitHub releases after app launch
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void checkForLatestUpdate(false).then((info) => {
+        if (info) setAvailableUpdate(info);
+      });
+    }, 3200);
+    return () => window.clearTimeout(timer);
+  }, []);
+
   if (!securityReady) {
     return (
-      <div className="h-screen w-screen bg-[#090c12] flex items-center justify-center text-xs text-slate-400">
-        Initializing Kinetix...
+      <div className="h-screen w-screen bg-[#090c12] flex flex-col items-center justify-center relative overflow-hidden">
+        <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center shadow-2xl shadow-blue-900/40 animate-pulse mb-4">
+          <svg
+            viewBox="0 0 24 24"
+            className="w-8 h-8 text-white"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+          </svg>
+        </div>
+        <h1 className="font-display text-xl font-bold tracking-tight text-white">
+          Kinetix
+        </h1>
+        <p className="text-[11px] text-slate-400 mt-1">
+          Initializing media engine...
+        </p>
+        <div className="absolute bottom-[max(1.5rem,env(safe-area-inset-bottom))] flex items-center gap-2 px-3 py-1 rounded-full bg-[#101520] border border-[#1f293d]">
+          <span className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-pulse" />
+          <span className="text-[11px] font-medium text-slate-300 tabular-nums">
+            v{APP_VERSION}
+          </span>
+        </div>
       </div>
     );
   }
@@ -930,6 +971,11 @@ export const App: React.FC = () => {
           autoSubDefault={settings.autoDownloadSubtitles}
           hasRealDebrid={Boolean(settings.realDebridApiKey)}
           onNotify={pushToast}
+        />
+
+        <UpdateModal
+          update={availableUpdate}
+          onClose={() => setAvailableUpdate(null)}
         />
       </div>
     </I18nProvider>

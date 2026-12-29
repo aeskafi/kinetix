@@ -1,9 +1,9 @@
 package com.kinetix.mediamanager;
 
+import android.content.ComponentName;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
-import android.os.Build;
 import android.os.Environment;
 
 import com.getcapacitor.JSArray;
@@ -57,6 +57,7 @@ public class KinetixMediaPlugin extends Plugin {
     private ServerSocket serverSocket;
     private int proxyPort = 0;
     private final ExecutorService executor = Executors.newCachedThreadPool();
+    private final ExecutorService proxyExecutor = Executors.newFixedThreadPool(16);
 
     // Embedded standalone BitTorrent engine (libtorrent4j)
     private final Object sessionLock = new Object();
@@ -114,7 +115,7 @@ public class KinetixMediaPlugin extends Plugin {
             while (serverSocket != null && !serverSocket.isClosed()) {
                 try {
                     Socket client = serverSocket.accept();
-                    executor.execute(() -> handleClient(client));
+                    proxyExecutor.execute(() -> handleClient(client));
                 } catch (Exception ignored) {
                     break;
                 }
@@ -696,47 +697,45 @@ public class KinetixMediaPlugin extends Plugin {
             intent.setDataAndType(Uri.parse(url), mimeType);
             intent.putExtra("title", title);
             intent.putExtra("from_start", true);
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            intent.putExtra("http-user-agent", USER_AGENT);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
 
             String targetPkg = null;
             if ("vlc".equals(player) && isPackageInstalled("org.videolan.vlc")) {
                 targetPkg = "org.videolan.vlc";
+                intent.setPackage(targetPkg);
             } else if ("mpv".equals(player) && isPackageInstalled("is.xyz.mpv")) {
                 targetPkg = "is.xyz.mpv";
+                intent.setPackage(targetPkg);
             }
 
             final String finalPkg = targetPkg;
             final Intent launchIntent = finalPkg != null
-                    ? intent.setPackage(finalPkg)
+                    ? intent
                     : Intent.createChooser(intent, "Open video with")
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
 
-            // Launch player cleanly on the UI thread via Activity so VLC opens in foreground
             if (getActivity() != null) {
                 getActivity().runOnUiThread(() -> {
                     try {
                         getActivity().startActivity(launchIntent);
-                    } catch (Exception ignored) {
+                    } catch (Exception ex) {
+                        // Explicit component fallback for Android 13+ VLC router issues
+                        if ("org.videolan.vlc".equals(finalPkg)) {
+                            try {
+                                Intent direct = new Intent(launchIntent);
+                                direct.setComponent(new ComponentName(
+                                        "org.videolan.vlc",
+                                        "org.videolan.vlc.gui.video.VideoPlayerActivity"
+                                ));
+                                getActivity().startActivity(direct);
+                            } catch (Exception ignored) {
+                            }
+                        }
                     }
                 });
             } else {
                 getContext().startActivity(launchIntent);
-            }
-
-            // Start lightweight proxy keep-alive service asynchronously AFTER launching
-            if (url.startsWith("http://127.0.0.1:")) {
-                executor.execute(() -> {
-                    try {
-                        Intent svc = new Intent(getContext(), KinetixProxyService.class);
-                        svc.setAction(KinetixProxyService.ACTION_START);
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                            getContext().startForegroundService(svc);
-                        } else {
-                            getContext().startService(svc);
-                        }
-                    } catch (Exception ignored) {
-                    }
-                });
             }
 
             JSObject ret = new JSObject();
@@ -792,6 +791,7 @@ public class KinetixMediaPlugin extends Plugin {
         } catch (Exception ignored) {
         }
         executor.shutdownNow();
+        proxyExecutor.shutdownNow();
         super.handleOnDestroy();
     }
 }
