@@ -285,9 +285,9 @@ export const AnimeHubView: React.FC<AnimeHubViewProps> = ({
           </button>
         </form>
 
-        {/* Category Tabs + Detected CLI Tools Strip */}
+        {/* Category Tabs (single-row swipe carousel on mobile) + Desktop CLI Tools Strip */}
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div className="flex items-center bg-[#090c12] p-0.5 rounded-lg border border-[#1f293d] flex-wrap">
+          <div className="flex items-center bg-[#090c12] p-0.5 rounded-lg border border-[#1f293d] flex-nowrap overflow-x-auto no-scrollbar max-w-full">
             {ANIME_CATEGORIES.map((tab) => {
               const Icon = tab.icon;
               const active = !activeQuery && category === tab.id;
@@ -296,7 +296,7 @@ export const AnimeHubView: React.FC<AnimeHubViewProps> = ({
                   key={tab.id}
                   type="button"
                   onClick={() => handleCategoryChange(tab.id)}
-                  className={`px-2.5 py-1 rounded-md text-xs font-medium inline-flex items-center gap-1.5 transition ${
+                  className={`px-2.5 py-1 rounded-md text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition ${
                     active
                       ? 'bg-fuchsia-600/25 text-fuchsia-200 border border-fuchsia-500/45'
                       : 'text-slate-400 hover:text-slate-200 border border-transparent'
@@ -311,7 +311,7 @@ export const AnimeHubView: React.FC<AnimeHubViewProps> = ({
 
           {tools && (
             <div
-              className="flex flex-wrap items-center gap-1.5 text-[10px] font-mono"
+              className="hidden md:flex flex-wrap items-center gap-1.5 text-[10px] font-mono"
               title="Detected local CLI tools & players for ani-cli-style streaming"
             >
               <span className="text-slate-500 inline-flex items-center gap-1 mr-0.5">

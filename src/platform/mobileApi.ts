@@ -433,6 +433,136 @@ export function createMobileKinetixApi(): KinetixElectronAPI {
     }
   };
 
+  const getEnabledCatalogItems = async (
+    category?: DiscoverCategory
+  ): Promise<MediaSearchItem[]> => {
+    const repo = await readJson<KinetixRepositoryBundle>(REPO_KEY, EMPTY_REPO);
+    const items: MediaSearchItem[] = [];
+    for (const pack of repo.catalogPacks || []) {
+      if (!pack.enabled) continue;
+      if (category === 'iranian' && pack.region !== 'iranian') continue;
+      if (category === 'opensource' && pack.region !== 'opensource') continue;
+      if (
+        category === 'international' &&
+        pack.region !== 'international' &&
+        pack.region !== 'iranian'
+      ) {
+        continue;
+      }
+      for (const it of pack.items || []) {
+        if (category === 'movies' && it.type !== 'movie') continue;
+        if (category === 'series' && it.type !== 'series') continue;
+        items.push({ ...it, region: it.region || pack.region });
+      }
+    }
+    return items;
+  };
+
+  const fetchTorrentioReleases = async (
+    imdbId: string,
+    type: MediaType,
+    season?: number,
+    episode?: number
+  ): Promise<MediaRelease[]> => {
+    if (!imdbId.startsWith('tt')) return [];
+    const path =
+      type === 'series'
+        ? `series/${imdbId}:${season || 1}:${episode || 1}.json`
+        : `movie/${imdbId}.json`;
+    try {
+      const repo = await readJson<KinetixRepositoryBundle>(REPO_KEY, EMPTY_REPO);
+      const customBase = repo.providers.find(
+        (p) => p.enabled && p.kind === 'torrentio' && p.baseUrl
+      )?.baseUrl;
+      const base = (customBase || 'https://torrentio.strem.fun').replace(/\/+$/, '');
+      const data = await httpGetJson<{ streams?: Array<{ name?: string; title?: string; infoHash?: string }> }>(
+        `${base}/stream/${path}`
+      );
+      const trackers = repo.trackers
+        .filter((t) => t.enabled)
+        .slice(0, 8)
+        .map((t) => `&tr=${encodeURIComponent(t.url)}`)
+        .join('');
+
+      return (data.streams || [])
+        .filter((s) => s.infoHash)
+        .slice(0, 18)
+        .map((s, idx) => {
+          const rawTitle = (s.title || s.name || `Release ${idx + 1}`).split('\n')[0];
+          const qualityMatch = rawTitle.match(/\b(2160p|4k|1080p|720p|480p)\b/i);
+          const qRaw = (qualityMatch?.[1] || 'Unknown').toLowerCase();
+          const quality = qRaw === '4k' ? '2160p' : (qRaw as MediaRelease['quality']);
+          const seedsMatch = (s.title || '').match(/👤\s*(\d+)/);
+          const sizeMatch = (s.title || '').match(/💾\s*([\d.]+\s*[GMK]B)/i);
+          const seeds = seedsMatch ? parseInt(seedsMatch[1], 10) : 0;
+          const dn = encodeURIComponent(rawTitle);
+          return {
+            id: `tor-${s.infoHash}-${idx}`,
+            title: rawTitle,
+            quality: ['2160p', '1080p', '720p', '480p'].includes(quality)
+              ? quality
+              : 'Unknown',
+            source: /bluray/i.test(rawTitle)
+              ? 'BluRay'
+              : /web-?dl/i.test(rawTitle)
+              ? 'WEB-DL'
+              : 'WEBRip',
+            releaseGroup: s.name?.split('\n')[0] || 'Torrentio',
+            sizeBytes: 0,
+            sizeFormatted: sizeMatch?.[1] || '—',
+            seeds,
+            peers: 0,
+            infoHash: s.infoHash,
+            magnetUri: `magnet:?xt=urn:btih:${s.infoHash}&dn=${dn}${trackers}`,
+            provider: 'Torrentio',
+            imdbId,
+          };
+        });
+    } catch {
+      return [];
+    }
+  };
+
+  const fetchYtsReleases = async (queryOrImdb: string): Promise<MediaRelease[]> => {
+    try {
+      const data = await httpGetJson<{
+        data?: { movies?: Array<{ title_long?: string; imdb_code?: string; torrents?: any[] }> };
+      }>(
+        `https://yts.mx/api/v2/list_movies.json?query_term=${encodeURIComponent(
+          queryOrImdb
+        )}&limit=3`
+      );
+      const out: MediaRelease[] = [];
+      for (const m of data.data?.movies || []) {
+        for (const t of m.torrents || []) {
+          if (!t.hash) continue;
+          const dn = encodeURIComponent(`${m.title_long || queryOrImdb} ${t.quality}`);
+          out.push({
+            id: `yts-${t.hash}`,
+            title: `${m.title_long || queryOrImdb} [${t.quality}] [${t.type || 'web'}]`,
+            quality: ['2160p', '1080p', '720p', '480p'].includes(t.quality)
+              ? t.quality
+              : '1080p',
+            source: t.type === 'bluray' ? 'BluRay' : 'WEB-DL',
+            releaseGroup: 'YTS',
+            sizeBytes: t.size_bytes || 0,
+            sizeFormatted: t.size || '—',
+            seeds: t.seeds || 0,
+            peers: t.peers || 0,
+            infoHash: t.hash,
+            magnetUri: `magnet:?xt=urn:btih:${t.hash}&dn=${dn}`,
+            torrentUrl: t.url,
+            provider: 'YTS',
+            imdbId: m.imdb_code,
+          });
+        }
+      }
+      return out;
+    } catch {
+      return [];
+    }
+  };
+
   return {
     addDownload: async (payload: AddDownloadPayload) => {
       const tasks = await getTasks();
@@ -460,7 +590,7 @@ export function createMobileKinetixApi(): KinetixElectronAPI {
         releaseTitle: payload.releaseTitle,
         autoSubtitles: Boolean(payload.autoSubtitles),
         subtitleLanguages: payload.subtitleLanguages || ['en'],
-        subtitleStatus: 'Mobile Queue',
+        subtitleStatus: 'External Handoff',
         savedSubtitles: [],
         addedAt: Date.now(),
         sourceUrl: payload.urlOrMagnet,
@@ -468,6 +598,15 @@ export function createMobileKinetixApi(): KinetixElectronAPI {
       const next = [task, ...tasks];
       await writeJson(TASKS_KEY, next);
       emitTasks(next);
+
+      // Hand off HTTP/magnet downloads to the OS browser / Download Manager / torrent app
+      if (Capacitor.isNativePlatform() && payload.urlOrMagnet) {
+        try {
+          await Browser.open({ url: payload.urlOrMagnet });
+        } catch {
+          // ignore if no handler for magnet:
+        }
+      }
       return task;
     },
     pauseDownload: async (gid) => {
@@ -520,11 +659,28 @@ export function createMobileKinetixApi(): KinetixElectronAPI {
     getDownloads: async () => buildSnapshot(await getTasks()),
 
     searchMedia: async (query: string) => {
+      const q = query.trim().toLowerCase();
+      const repoItems = await getEnabledCatalogItems();
+      const localMatches = repoItems.filter(
+        (it) =>
+          it.title.toLowerCase().includes(q) ||
+          (it.nativeTitle || '').toLowerCase().includes(q) ||
+          (it.synopsis || '').toLowerCase().includes(q) ||
+          it.genres.some((g) => g.toLowerCase().includes(q))
+      );
+
+      let remote: MediaSearchItem[] = [];
       try {
-        const data = await httpGetJson<{ metas?: any[] }>(
-          `${CINEMETA_BASE}/catalog/movie/top/search=${encodeURIComponent(query)}.json`
-        );
-        return (data.metas || []).slice(0, 20).map((m) => ({
+        const [movies, series] = await Promise.all([
+          httpGetJson<{ metas?: any[] }>(
+            `${CINEMETA_BASE}/catalog/movie/top/search=${encodeURIComponent(query)}.json`
+          ).catch(() => ({ metas: [] })),
+          httpGetJson<{ metas?: any[] }>(
+            `${CINEMETA_BASE}/catalog/series/top/search=${encodeURIComponent(query)}.json`
+          ).catch(() => ({ metas: [] })),
+        ]);
+        const merged = [...(movies.metas || []), ...(series.metas || [])];
+        remote = merged.slice(0, 20).map((m) => ({
           id: m.id,
           imdbId: m.id,
           title: m.name || 'Untitled',
@@ -538,12 +694,52 @@ export function createMobileKinetixApi(): KinetixElectronAPI {
           needsReleaseFetch: true,
         }));
       } catch {
-        return [];
+        // keep localMatches
       }
+
+      const seen = new Set<string>();
+      return [...localMatches, ...remote].filter((it) => {
+        const key = it.imdbId || it.id;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
     },
-    discoverMedia: async (category = 'trending') => discoverCinemeta(category),
-    fetchMediaReleases: async () => [] as MediaRelease[],
-    fetchEpisodeReleases: async () => [] as MediaRelease[],
+    discoverMedia: async (category = 'trending') => {
+      const [localItems, remoteItems] = await Promise.all([
+        getEnabledCatalogItems(category),
+        category === 'iranian' || category === 'opensource'
+          ? Promise.resolve([] as MediaSearchItem[])
+          : discoverCinemeta(category),
+      ]);
+      const seen = new Set<string>();
+      return [...localItems, ...remoteItems].filter((it) => {
+        const key = it.imdbId || it.id;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+    },
+    fetchMediaReleases: async (imdbId: string, type: MediaType, title?: string) => {
+      // Check imported catalog items first for direct/pre-bundled releases
+      const repoItems = await getEnabledCatalogItems();
+      const local = repoItems.find((i) => i.imdbId === imdbId);
+      if (local && local.releases.length > 0) return local.releases;
+
+      const [tor, yts] = await Promise.all([
+        fetchTorrentioReleases(imdbId, type),
+        type === 'movie' ? fetchYtsReleases(imdbId || title || '') : Promise.resolve([]),
+      ]);
+      const seen = new Set<string>();
+      return [...tor, ...yts].filter((r) => {
+        const key = r.infoHash || r.directUrl || r.id;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+    },
+    fetchEpisodeReleases: async (imdbId: string, season: number, episode: number) =>
+      fetchTorrentioReleases(imdbId, 'series', season, episode),
     getMediaPreview: async (item: MediaSearchItem): Promise<MediaPreviewInfo> => ({
       imdbId: item.imdbId,
       title: item.title,
@@ -557,9 +753,14 @@ export function createMobileKinetixApi(): KinetixElectronAPI {
       synopsis: item.synopsis,
       posterUrl: item.posterUrl,
       backdropUrl: item.backdropUrl,
-      trailers: item.trailerYoutubeId
-        ? [{ title: 'Official Trailer', youtubeId: item.trailerYoutubeId, type: 'youtube' }]
-        : [],
+      trailers: [
+        ...(item.previewVideoUrl
+          ? [{ title: 'Direct Video Trial', directVideoUrl: item.previewVideoUrl, type: 'direct' as const }]
+          : []),
+        ...(item.trailerYoutubeId
+          ? [{ title: 'Official Trailer', youtubeId: item.trailerYoutubeId, type: 'youtube' as const }]
+          : []),
+      ],
       license: item.license,
       totalSeasons: item.totalSeasons,
     }),

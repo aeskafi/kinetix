@@ -51,6 +51,15 @@
   .tabular-nums {
     font-variant-numeric: tabular-nums;
   }
+
+  /* Hide scrollbars on touch-friendly mobile horizontal pill carousels */
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
 }
 
 @layer utilities {

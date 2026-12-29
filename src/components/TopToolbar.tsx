@@ -101,8 +101,76 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
   const hasFa = settings.preferredSubtitleLanguages.includes('fa');
   const hasEn = settings.preferredSubtitleLanguages.includes('en');
 
+  const mobileTitle =
+    activeView === 'anime'
+      ? t('toolbar.anime')
+      : activeView === 'downloads'
+      ? t('toolbar.queue')
+      : t('toolbar.discover');
+
   return (
-    <header className="min-h-14 bg-[#101520] border-b border-[#1f293d] px-3 lg:px-4 py-1.5 flex flex-wrap items-center justify-between gap-2 shrink-0 shadow-sm">
+    <>
+      {/* Native-Style Compact Mobile Header (< md screens only) */}
+      <header className="md:hidden bg-[#101520]/95 backdrop-blur-md border-b border-[#1f293d] px-3 pt-[max(0.55rem,env(safe-area-inset-top))] pb-2 flex items-center justify-between gap-2 shrink-0 z-30">
+        <div className="flex items-center gap-2 min-w-0">
+          <img
+            src="./icon.png"
+            alt="Kinetix"
+            className="w-6 h-6 rounded-md shrink-0 shadow-sm"
+          />
+          <span className="font-display text-sm font-extrabold text-white tracking-tight truncate">
+            {mobileTitle}
+          </span>
+        </div>
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center bg-[#090c12] p-0.5 rounded-lg border border-[#1f293d] text-[10px] font-mono">
+            {(
+              [
+                { code: 'en', label: 'EN' },
+                { code: 'fa', label: 'فا' },
+                { code: 'tr', label: 'TR' },
+              ] as Array<{ code: UiLanguage; label: string }>
+            ).map((item) => (
+              <button
+                key={item.code}
+                type="button"
+                onClick={() => onChangeLanguage(item.code)}
+                className={`px-1.5 py-0.5 rounded font-bold transition ${
+                  lang === item.code ? 'bg-blue-600 text-white' : 'text-slate-400'
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            onClick={onToggleTheme}
+            className="p-1.5 rounded-lg bg-[#141a28] text-slate-200 border border-[#1f293d]"
+            title="Toggle Theme"
+          >
+            {resolvedTheme === 'dark' ? (
+              <Sun className="w-4 h-4 text-amber-400" />
+            ) : (
+              <Moon className="w-4 h-4 text-indigo-400" />
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenAddModal}
+            className="p-1.5 rounded-lg bg-emerald-600 text-white shadow-sm"
+            title="Add URL / Magnet"
+          >
+            <PlusCircle className="w-4 h-4" />
+          </button>
+        </div>
+      </header>
+
+      {/* Desktop Top Action Toolbar (md+ screens only) */}
+      <header className="hidden md:flex min-h-14 bg-[#101520] border-b border-[#1f293d] px-3 lg:px-4 py-1.5 flex-wrap items-center justify-between gap-2 shrink-0 shadow-sm">
       {/* Left: Brand & Primary View Switcher */}
       <div className="flex items-center gap-2.5 lg:gap-3">
         <div
@@ -385,6 +453,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
           <Settings className="w-4 h-4" />
         </button>
       </div>
-    </header>
+      </header>
+    </>
   );
 };

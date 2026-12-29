@@ -471,11 +471,11 @@ export const SearchDiscoveryView: React.FC<SearchDiscoveryViewProps> = ({
           )}
         </form>
 
-        {/* Responsive Filter Bar: Discover Category Tabs, Quality Pills & Sort */}
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div className="flex flex-wrap items-center gap-1.5">
+        {/* Responsive Filter Bar: Horizontal swipe carousel on mobile, wrapped on desktop */}
+        <div className="flex flex-col md:flex-row md:flex-wrap md:items-center md:justify-between gap-2 text-xs">
+          <div className="flex flex-nowrap md:flex-wrap items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 md:pb-0">
             {/* Discover Category Tabs */}
-            <div className="flex items-center bg-[#090c12] p-0.5 rounded-lg border border-[#1f293d] flex-wrap">
+            <div className="flex items-center bg-[#090c12] p-0.5 rounded-lg border border-[#1f293d] flex-nowrap shrink-0">
               {DISCOVER_TABS.map((tab) => {
                 const isActive = categoryTab === tab.id;
                 return (
@@ -483,7 +483,7 @@ export const SearchDiscoveryView: React.FC<SearchDiscoveryViewProps> = ({
                     key={tab.id}
                     type="button"
                     onClick={() => handleCategoryChange(tab.id)}
-                    className={`px-2.5 py-1 rounded-md text-xs font-medium inline-flex items-center gap-1.5 transition ${
+                    className={`px-2.5 py-1 rounded-md text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition ${
                       isActive
                         ? tab.accent === 'emerald'
                           ? 'bg-emerald-600/25 text-emerald-300 border border-emerald-500/40'
@@ -507,13 +507,13 @@ export const SearchDiscoveryView: React.FC<SearchDiscoveryViewProps> = ({
             </div>
 
             {/* Quality Filter Pills */}
-            <div className="flex items-center bg-[#090c12] p-0.5 rounded-lg border border-[#1f293d]">
+            <div className="flex items-center bg-[#090c12] p-0.5 rounded-lg border border-[#1f293d] shrink-0">
               {(['all', '2160p', '1080p', '720p'] as const).map((q) => (
                 <button
                   key={q}
                   type="button"
                   onClick={() => setQualityFilter(q)}
-                  className={`px-2 py-1 rounded-md text-[11px] font-mono font-medium transition ${
+                  className={`px-2 py-1 rounded-md text-[11px] font-mono font-medium whitespace-nowrap transition ${
                     qualityFilter === q
                       ? 'bg-indigo-600/25 text-indigo-200 border border-indigo-500/40'
                       : 'text-slate-400 hover:text-slate-200'
