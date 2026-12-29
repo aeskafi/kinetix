@@ -229,12 +229,34 @@ export const DownloadQueueTable: React.FC<DownloadQueueTableProps> = ({
   ];
 
   return (
-    <div className="flex-1 flex overflow-hidden">
-      {/* Collapsible Left Filter Sidebar */}
+    <div className="flex-1 flex flex-col md:flex-row overflow-hidden">
+      {/* Mobile Horizontal Swipeable Filter Pills (< md screens only) */}
+      <div className="md:hidden bg-[#101520] border-b border-[#1f293d] px-3 py-2 flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0">
+        {sidebarItems.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => setFilter(item.id)}
+            className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 border transition ${
+              filter === item.id
+                ? 'bg-blue-600/25 text-blue-200 border-blue-500/45'
+                : 'bg-[#090c12] text-slate-400 border-[#1f293d]'
+            }`}
+          >
+            {item.icon}
+            <span>{item.label}</span>
+            <span className="px-1.5 py-0.2 rounded-md text-[10px] font-mono bg-[#090c12]/80 text-slate-300 border border-[#1f293d]">
+              {item.count}
+            </span>
+          </button>
+        ))}
+      </div>
+
+      {/* Collapsible Left Filter Sidebar (Desktop md+ only) */}
       <aside
-        className={`${
+        className={`hidden md:flex ${
           sidebarCollapsed ? 'w-14' : 'w-48 lg:w-56'
-        } bg-[#101520] border-r border-[#1f293d] flex flex-col justify-between p-2.5 shrink-0 transition-all duration-200`}
+        } bg-[#101520] border-r border-[#1f293d] flex-col justify-between p-2.5 shrink-0 transition-all duration-200`}
       >
         <div className="space-y-1">
           <div className="flex items-center justify-between px-2 py-1">
@@ -503,7 +525,142 @@ export const DownloadQueueTable: React.FC<DownloadQueueTableProps> = ({
               </div>
             </div>
           ) : (
-            <table className="w-full text-left border-collapse">
+            <>
+              {/* Mobile Touch-Friendly Download Cards (< md screens only) */}
+              <div className="md:hidden p-3 space-y-2.5">
+                {sortedTasks.map((task) => {
+                  const isChecked = checkedGids.has(task.gid);
+                  return (
+                    <div
+                      key={task.gid}
+                      onClick={() => onSelectTask(task.gid)}
+                      className={`p-3 rounded-2xl border space-y-2.5 transition ${
+                        isChecked
+                          ? 'bg-indigo-600/15 border-indigo-500/45'
+                          : 'bg-[#101520] border-[#1f293d]'
+                      }`}
+                    >
+                      <div className="flex items-start gap-2.5">
+                        <input
+                          type="checkbox"
+                          checked={isChecked}
+                          onChange={() => {}}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleCheck(task.gid);
+                          }}
+                          className="mt-0.5 rounded border-slate-600 bg-[#090c12] text-blue-500 focus:ring-0"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="text-xs font-mono font-semibold text-slate-100 break-all line-clamp-2">
+                            {task.fileName}
+                          </div>
+                          <div className="flex flex-wrap items-center gap-1.5 mt-1 text-[10px] font-mono">
+                            <span
+                              className={`px-1.5 py-0.5 rounded font-bold ${
+                                task.type === 'TORRENT'
+                                  ? 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
+                                  : 'bg-cyan-500/15 text-cyan-300 border border-cyan-500/30'
+                              }`}
+                            >
+                              {task.type}
+                            </span>
+                            <span
+                              className={`px-1.5 py-0.5 rounded capitalize ${
+                                task.status === 'active'
+                                  ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
+                                  : task.status === 'complete'
+                                  ? 'bg-blue-500/15 text-blue-300 border border-blue-500/30'
+                                  : task.status === 'error'
+                                  ? 'bg-red-500/15 text-red-300 border border-red-500/30'
+                                  : 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
+                              }`}
+                            >
+                              {task.status === 'active' ? 'Downloading' : task.status}
+                            </span>
+                            <span className="text-slate-400">
+                              {formatFileSize(task.completedLength)} / {formatFileSize(task.totalLength)}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Progress Bar */}
+                      <div className="flex items-center gap-2">
+                        <div className="flex-1 h-2 bg-[#090c12] rounded-full overflow-hidden border border-[#1f293d]">
+                          <div
+                            className={`h-full transition-all duration-300 ${
+                              task.status === 'complete'
+                                ? 'bg-blue-500'
+                                : task.status === 'paused'
+                                ? 'bg-amber-500'
+                                : task.status === 'error'
+                                ? 'bg-red-500'
+                                : 'bg-gradient-to-r from-blue-600 to-emerald-400'
+                            }`}
+                            style={{ width: `${Math.min(100, task.progress)}%` }}
+                          />
+                        </div>
+                        <span className="text-[11px] font-mono text-slate-200 tabular-nums w-11 text-right">
+                          {task.progress.toFixed(0)}%
+                        </span>
+                      </div>
+
+                      {/* Card Footer Actions */}
+                      <div className="flex items-center justify-between gap-2 pt-0.5">
+                        <span className="text-[10px] text-slate-400 truncate">
+                          {task.status === 'active' && task.downloadSpeed > 0
+                            ? `${formatSpeed(task.downloadSpeed)} • ${formatEta(task.etaSeconds)}`
+                            : task.errorMessage || task.subtitleStatus}
+                        </span>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {task.status !== 'complete' && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onTogglePauseResume(task);
+                              }}
+                              className="px-2.5 py-1.5 rounded-lg bg-[#161e2e] border border-[#24314a] text-xs font-semibold inline-flex items-center gap-1 text-slate-100"
+                            >
+                              {task.status === 'active' ? (
+                                <><Pause className="w-3.5 h-3.5 text-amber-400" /> Pause</>
+                              ) : (
+                                <><Play className="w-3.5 h-3.5 text-emerald-400" /> Resume</>
+                              )}
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onOpenTaskFolder(task);
+                            }}
+                            className="p-1.5 rounded-lg bg-[#161e2e] border border-[#24314a] text-blue-400"
+                            title="Open"
+                          >
+                            <FolderOpen className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onRemoveTask(task, false);
+                            }}
+                            className="p-1.5 rounded-lg bg-[#161e2e] border border-[#24314a] text-red-400"
+                            title="Remove"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Desktop High-Density Table (md+ screens only) */}
+              <table className="hidden md:table w-full text-left border-collapse">
               <thead className="sticky top-0 z-10 bg-[#101520] border-b border-[#1f293d] text-[10px] font-bold uppercase tracking-wider text-slate-400">
                 <tr>
                   <th className="py-2.5 pl-3 pr-1 w-8">
@@ -774,6 +931,7 @@ export const DownloadQueueTable: React.FC<DownloadQueueTableProps> = ({
                 })}
               </tbody>
             </table>
+            </>
           )}
         </div>
       </div>

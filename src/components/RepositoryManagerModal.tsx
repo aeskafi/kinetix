@@ -213,14 +213,14 @@ export const RepositoryManagerModal: React.FC<RepositoryManagerModalProps> = ({
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-0 md:p-4"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-4xl bg-[#111621] border border-[#222b3d] rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[88vh]"
+        className="w-full max-w-4xl h-full md:h-auto md:max-h-[88vh] bg-[#111621] md:border border-[#222b3d] rounded-none md:rounded-2xl shadow-2xl overflow-hidden flex flex-col"
       >
         {/* Header */}
-        <div className="px-5 py-4 border-b border-[#222b3d] bg-[#0d111a] flex items-center justify-between gap-3">
+        <div className="px-4 md:px-5 pt-[max(0.85rem,env(safe-area-inset-top))] pb-3.5 border-b border-[#222b3d] bg-[#0d111a] flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-xl bg-blue-600/20 border border-blue-500/40 flex items-center justify-center">
               <Database className="w-4 h-4 text-blue-400" />
@@ -240,8 +240,8 @@ export const RepositoryManagerModal: React.FC<RepositoryManagerModalProps> = ({
         </div>
 
         {/* Navigation Tabs */}
-        <div className="px-5 py-2.5 bg-[#0b0f17] border-b border-[#1f293d] flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div className="flex items-center gap-1 flex-wrap">
+        <div className="px-3 md:px-5 py-2.5 bg-[#0b0f17] border-b border-[#1f293d] flex items-center justify-between gap-2 text-xs overflow-x-auto no-scrollbar">
+          <div className="flex items-center gap-1 flex-nowrap shrink-0">
             {(
               [
                 { id: 'io', label: t('repo.tabOverview'), icon: <Upload className="w-3.5 h-3.5" /> },

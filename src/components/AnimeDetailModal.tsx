@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import Hls from 'hls.js';
 import {
   X,
   Play,
@@ -89,6 +90,35 @@ export const AnimeDetailModal: React.FC<AnimeDetailModalProps> = ({
   const [embeddedSource, setEmbeddedSource] = useState<AnimeEpisodeSource | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [launching, setLaunching] = useState<string | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+
+  useEffect(() => {
+    const videoEl = videoRef.current;
+    if (!videoEl || !embeddedSource || embeddedSource.type === 'embed') return;
+
+    let hls: Hls | null = null;
+    if (embeddedSource.type === 'hls' && Hls.isSupported()) {
+      hls = new Hls({ enableWorker: true, lowLatencyMode: false });
+      hls.loadSource(embeddedSource.url);
+      hls.attachMedia(videoEl);
+      hls.on(Hls.Events.MANIFEST_PARSED, () => {
+        videoEl.muted = false;
+        if (videoEl.volume === 0) videoEl.volume = 1;
+        void videoEl.play().catch(() => {});
+      });
+    } else {
+      videoEl.src = embeddedSource.url;
+      videoEl.muted = false;
+      if (videoEl.volume === 0) videoEl.volume = 1;
+      void videoEl.play().catch(() => {});
+    }
+
+    return () => {
+      if (hls) {
+        hls.destroy();
+      }
+    };
+  }, [embeddedSource]);
 
   useEffect(() => {
     if (!anime) {
@@ -275,11 +305,11 @@ export const AnimeDetailModal: React.FC<AnimeDetailModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5"
+      className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-0 md:p-5"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-5xl max-h-[92vh] bg-[#0e131e] border border-[#24314a] rounded-2xl shadow-2xl overflow-hidden flex flex-col"
+        className="w-full max-w-5xl h-full md:h-auto md:max-h-[92vh] bg-[#0e131e] md:border border-[#24314a] rounded-none md:rounded-2xl shadow-2xl overflow-hidden flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Hero Banner Header */}
@@ -297,7 +327,7 @@ export const AnimeDetailModal: React.FC<AnimeDetailModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="absolute top-3 right-3 z-20 p-2 rounded-xl bg-black/50 hover:bg-black/80 text-slate-200 border border-white/10 transition"
+            className="absolute top-[max(0.75rem,env(safe-area-inset-top))] right-3 z-20 p-2 rounded-xl bg-black/60 hover:bg-black/85 text-slate-100 border border-white/15 transition"
             title="Close"
           >
             <X className="w-4 h-4" />
@@ -473,9 +503,10 @@ export const AnimeDetailModal: React.FC<AnimeDetailModalProps> = ({
                 />
               ) : (
                 <video
-                  src={embeddedSource.url}
+                  ref={videoRef}
                   controls
                   autoPlay
+                  playsInline
                   crossOrigin="anonymous"
                   muted={false}
                   onLoadedMetadata={(e) => {
