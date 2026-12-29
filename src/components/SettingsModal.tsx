@@ -71,10 +71,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-0 md:p-4">
+    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-0 md:p-4 kinetix-backdrop-enter">
       <form
         onSubmit={handleSave}
-        className="w-full max-w-2xl h-full md:h-auto md:max-h-[88vh] bg-[#111621] md:border border-[#222b3d] rounded-none md:rounded-2xl shadow-2xl overflow-hidden flex flex-col"
+        className="w-full max-w-2xl h-full md:h-auto md:max-h-[88vh] bg-[#111621] md:border border-[#222b3d] rounded-none md:rounded-2xl shadow-2xl overflow-hidden flex flex-col kinetix-sheet-enter"
       >
         <div className="px-4 md:px-5 pt-[max(0.85rem,env(safe-area-inset-top))] pb-3.5 border-b border-[#222b3d] flex flex-wrap items-center justify-between gap-2 bg-[#0d111a]">
           <div className="flex items-center gap-2">

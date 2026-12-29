@@ -29,8 +29,8 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
       <button
         type="button"
         onClick={() => onViewChange('search')}
-        className={`flex flex-col items-center justify-center gap-0.5 px-3 py-1 rounded-xl text-[10px] font-semibold transition ${
-          activeView === 'search' ? 'text-blue-400 bg-blue-500/10' : 'text-slate-400'
+        className={`flex flex-col items-center justify-center gap-0.5 px-3 py-1 rounded-xl text-[10px] font-semibold active:scale-95 transition-all duration-150 ${
+          activeView === 'search' ? 'text-blue-400 bg-blue-500/15 scale-[1.03]' : 'text-slate-400'
         }`}
       >
         <Search className="w-5 h-5" />
@@ -40,8 +40,8 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
       <button
         type="button"
         onClick={() => onViewChange('anime')}
-        className={`flex flex-col items-center justify-center gap-0.5 px-3 py-1 rounded-xl text-[10px] font-semibold transition ${
-          activeView === 'anime' ? 'text-fuchsia-400 bg-fuchsia-500/10' : 'text-slate-400'
+        className={`flex flex-col items-center justify-center gap-0.5 px-3 py-1 rounded-xl text-[10px] font-semibold active:scale-95 transition-all duration-150 ${
+          activeView === 'anime' ? 'text-fuchsia-400 bg-fuchsia-500/15 scale-[1.03]' : 'text-slate-400'
         }`}
       >
         <Sparkles className="w-5 h-5" />
@@ -51,8 +51,8 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
       <button
         type="button"
         onClick={() => onViewChange('downloads')}
-        className={`relative flex flex-col items-center justify-center gap-0.5 px-3 py-1 rounded-xl text-[10px] font-semibold transition ${
-          activeView === 'downloads' ? 'text-emerald-400 bg-emerald-500/10' : 'text-slate-400'
+        className={`relative flex flex-col items-center justify-center gap-0.5 px-3 py-1 rounded-xl text-[10px] font-semibold active:scale-95 transition-all duration-150 ${
+          activeView === 'downloads' ? 'text-emerald-400 bg-emerald-500/15 scale-[1.03]' : 'text-slate-400'
         }`}
       >
         <Download className="w-5 h-5" />
@@ -71,7 +71,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
       <button
         type="button"
         onClick={onOpenRepos}
-        className="flex flex-col items-center justify-center gap-0.5 px-3 py-1 rounded-xl text-[10px] font-semibold text-slate-400 transition"
+        className="flex flex-col items-center justify-center gap-0.5 px-3 py-1 rounded-xl text-[10px] font-semibold text-slate-400 active:scale-95 transition-all duration-150"
       >
         <Database className="w-5 h-5" />
         <span>{t('toolbar.repositories')}</span>
@@ -80,7 +80,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
       <button
         type="button"
         onClick={onOpenSettings}
-        className="flex flex-col items-center justify-center gap-0.5 px-3 py-1 rounded-xl text-[10px] font-semibold text-slate-400 transition"
+        className="flex flex-col items-center justify-center gap-0.5 px-3 py-1 rounded-xl text-[10px] font-semibold text-slate-400 active:scale-95 transition-all duration-150"
       >
         <Settings className="w-5 h-5" />
         <span>Settings</span>

@@ -3,7 +3,31 @@ import { Browser } from '@capacitor/browser';
 import { Directory, Filesystem } from '@capacitor/filesystem';
 import { Preferences } from '@capacitor/preferences';
 
+interface NativeTorrentStat {
+  gid: string;
+  fileName: string;
+  totalLength: number;
+  completedLength: number;
+  progress: number;
+  downloadSpeed: number;
+  uploadSpeed: number;
+  numSeeders: number;
+  connections: number;
+  saveDir: string;
+  status: 'active' | 'paused' | 'complete';
+  hasMetadata: boolean;
+}
+
 interface KinetixMediaNativePlugin {
+  addTorrent(options: { gid: string; magnetUri: string }): Promise<{
+    ok: boolean;
+    infoHash: string;
+    saveDir: string;
+  }>;
+  pauseTorrent(options: { gid: string }): Promise<{ ok: boolean }>;
+  resumeTorrent(options: { gid: string }): Promise<{ ok: boolean }>;
+  removeTorrent(options: { gid: string; deleteFiles?: boolean }): Promise<{ ok: boolean }>;
+  getTorrentStats(): Promise<{ torrents: NativeTorrentStat[] }>;
   startProxy(options: {
     url: string;
     referer?: string;
@@ -97,34 +121,54 @@ const EMPTY_REPO: KinetixRepositoryBundle = {
 };
 
 // ============================================================================
-// Storage Helpers (@capacitor/preferences with localStorage fallback)
+// Storage Helpers (in-memory singleton cache + Preferences & localStorage mirror)
+// Prevents large imported repositories (68KB+) from ever vanishing on Android.
 // ============================================================================
 
+const memoryCache = new Map<string, unknown>();
+
 async function readJson<T>(key: string, fallback: T): Promise<T> {
+  if (memoryCache.has(key)) {
+    return memoryCache.get(key) as T;
+  }
+  // 1. Try @capacitor/preferences
   try {
     const { value } = await Preferences.get({ key });
-    if (value) return JSON.parse(value) as T;
-  } catch {
-    try {
-      const raw = localStorage.getItem(key);
-      if (raw) return JSON.parse(raw) as T;
-    } catch {
-      // ignore
+    if (value) {
+      const parsed = JSON.parse(value) as T;
+      memoryCache.set(key, parsed);
+      return parsed;
     }
+  } catch {
+    // fall through to localStorage
+  }
+  // 2. Fallback / mirror from localStorage
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw) {
+      const parsed = JSON.parse(raw) as T;
+      memoryCache.set(key, parsed);
+      return parsed;
+    }
+  } catch {
+    // ignore
   }
   return fallback;
 }
 
 async function writeJson(key: string, value: unknown): Promise<void> {
+  memoryCache.set(key, value);
   const serialized = JSON.stringify(value);
+  // Mirror to both localStorage and @capacitor/preferences for rock-solid persistence
+  try {
+    localStorage.setItem(key, serialized);
+  } catch {
+    // ignore quota errors on very large bundles
+  }
   try {
     await Preferences.set({ key, value: serialized });
   } catch {
-    try {
-      localStorage.setItem(key, serialized);
-    } catch {
-      // ignore
-    }
+    // ignore
   }
 }
 
@@ -395,6 +439,66 @@ export function createMobileKinetixApi(): KinetixElectronAPI {
     for (const cb of telemetrySubs) cb(snap);
   };
 
+  // Live 1s poller for embedded Android libtorrent4j engine
+  let torrentPollTimer: ReturnType<typeof setInterval> | null = null;
+  const ensureTorrentPoller = () => {
+    if (torrentPollTimer || Capacitor.getPlatform() !== 'android') return;
+    torrentPollTimer = setInterval(() => {
+      void KinetixMedia.getTorrentStats()
+        .then(async (res) => {
+          const stats = res?.torrents || [];
+          if (stats.length === 0) return;
+          const byGid = new Map(stats.map((s) => [s.gid, s]));
+          const tasks = await getTasks();
+          let changed = false;
+          const next = tasks.map((t) => {
+            const st = byGid.get(t.gid);
+            if (!st) return t;
+            changed = true;
+            const remaining = Math.max(0, st.totalLength - st.completedLength);
+            const etaSeconds =
+              st.downloadSpeed > 0 ? Math.round(remaining / st.downloadSpeed) : 0;
+            return {
+              ...t,
+              fileName: st.hasMetadata && st.fileName ? st.fileName : t.fileName,
+              targetDir: st.saveDir || t.targetDir,
+              totalLength: st.totalLength,
+              completedLength: st.completedLength,
+              progress: st.progress,
+              downloadSpeed: st.downloadSpeed,
+              uploadSpeed: st.uploadSpeed,
+              numSeeders: st.numSeeders,
+              connections: st.connections,
+              etaSeconds,
+              status: st.status,
+              subtitleStatus:
+                st.status === 'complete'
+                  ? 'Saved in Downloads/Kinetix'
+                  : st.hasMetadata
+                  ? `${st.numSeeders} seeds • ${st.connections} peers`
+                  : 'Fetching metadata...',
+            };
+          });
+          if (changed) {
+            await writeJson(TASKS_KEY, next);
+            let globalDown = 0;
+            let globalUp = 0;
+            for (const s of stats) {
+              globalDown += s.downloadSpeed || 0;
+              globalUp += s.uploadSpeed || 0;
+            }
+            const snap: TelemetryBroadcast = {
+              ...buildSnapshot(next),
+              globalDownloadSpeed: globalDown,
+              globalUploadSpeed: globalUp,
+            };
+            for (const cb of telemetrySubs) cb(snap);
+          }
+        })
+        .catch(() => {});
+    }, 1000);
+  };
+
   const mobileSecurityStatus = async (): Promise<SecurityStatus> => {
     const s = await readJson<AppSettings>(SETTINGS_KEY, DEFAULT_SETTINGS);
     return {
@@ -587,7 +691,23 @@ export function createMobileKinetixApi(): KinetixElectronAPI {
     if (url.startsWith('magnet:')) {
       if (Capacitor.getPlatform() === 'android') {
         try {
-          await KinetixMedia.openMagnet({ url });
+          // Use embedded standalone libtorrent4j engine — zero external apps required!
+          const res = await KinetixMedia.addTorrent({ gid: task.gid, magnetUri: url });
+          ensureTorrentPoller();
+          const list = await getTasks();
+          const active = list.map((t) =>
+            t.gid === task.gid
+              ? {
+                  ...t,
+                  status: 'active' as const,
+                  targetDir: res.saveDir || t.targetDir,
+                  errorMessage: undefined,
+                  subtitleStatus: 'Connecting DHT & peers...',
+                }
+              : t
+          );
+          await writeJson(TASKS_KEY, active);
+          emitTasks(active);
         } catch (err) {
           const list = await getTasks();
           const failed = list.map((t) =>
@@ -596,10 +716,8 @@ export function createMobileKinetixApi(): KinetixElectronAPI {
                   ...t,
                   status: 'error' as const,
                   errorMessage:
-                    err instanceof Error
-                      ? err.message
-                      : 'Install LibreTorrent or Flud to open magnet links.',
-                  subtitleStatus: 'No Torrent App',
+                    err instanceof Error ? err.message : 'Embedded torrent engine error.',
+                  subtitleStatus: 'Engine Error',
                 }
               : t
           );
@@ -755,6 +873,9 @@ export function createMobileKinetixApi(): KinetixElectronAPI {
       return task;
     },
     pauseDownload: async (gid) => {
+      if (Capacitor.getPlatform() === 'android') {
+        await KinetixMedia.pauseTorrent({ gid }).catch(() => {});
+      }
       const next = (await getTasks()).map((t) =>
         t.gid === gid ? { ...t, status: 'paused' as const, downloadSpeed: 0 } : t
       );
@@ -768,13 +889,21 @@ export function createMobileKinetixApi(): KinetixElectronAPI {
       if (!target) return false;
       const updatedTask: DownloadTaskItem = {
         ...target,
-        status: target.type === 'TORRENT' ? 'waiting' : 'active',
+        status: 'active',
         errorMessage: undefined,
-        subtitleStatus: target.type === 'TORRENT' ? 'Opening Torrent App...' : 'Downloading...',
+        subtitleStatus:
+          target.type === 'TORRENT' ? 'Connecting DHT & peers...' : 'Downloading...',
       };
       const next = tasks.map((t) => (t.gid === gid ? updatedTask : t));
       await writeJson(TASKS_KEY, next);
       emitTasks(next);
+      if (target.type === 'TORRENT' && Capacitor.getPlatform() === 'android') {
+        const res = await KinetixMedia.resumeTorrent({ gid }).catch(() => ({ ok: false }));
+        if (res.ok) {
+          ensureTorrentPoller();
+          return true;
+        }
+      }
       void startNativeDownload(updatedTask);
       return true;
     },
@@ -796,7 +925,10 @@ export function createMobileKinetixApi(): KinetixElectronAPI {
       emitTasks(next);
       return true;
     },
-    removeDownload: async (gid) => {
+    removeDownload: async (gid, deleteFiles) => {
+      if (Capacitor.getPlatform() === 'android') {
+        await KinetixMedia.removeTorrent({ gid, deleteFiles }).catch(() => {});
+      }
       const next = (await getTasks()).filter((t) => t.gid !== gid);
       await writeJson(TASKS_KEY, next);
       emitTasks(next);
@@ -966,7 +1098,11 @@ export function createMobileKinetixApi(): KinetixElectronAPI {
       const current = await readJson<KinetixRepositoryBundle>(REPO_KEY, EMPTY_REPO);
       const next: KinetixRepositoryBundle =
         mode === 'replace'
-          ? parsed
+          ? {
+              ...EMPTY_REPO,
+              ...parsed,
+              updatedAt: new Date().toISOString(),
+            }
           : {
               ...current,
               updatedAt: new Date().toISOString(),
@@ -989,8 +1125,31 @@ export function createMobileKinetixApi(): KinetixElectronAPI {
     importRepositoryFromFile: async () => null,
     importRepositoryFromUrl: async (url: string, mode: RepositoryImportMode) => {
       const text = await httpGetText(url);
-      const api = createMobileKinetixApi();
-      return api.importRepositoryText(text, mode, url);
+      const parsed = JSON.parse(text) as KinetixRepositoryBundle;
+      const current = await readJson<KinetixRepositoryBundle>(REPO_KEY, EMPTY_REPO);
+      const next: KinetixRepositoryBundle =
+        mode === 'replace'
+          ? {
+              ...EMPTY_REPO,
+              ...parsed,
+              updatedAt: new Date().toISOString(),
+            }
+          : {
+              ...current,
+              updatedAt: new Date().toISOString(),
+              trackers: [...current.trackers, ...(parsed.trackers || [])],
+              providers: [...current.providers, ...(parsed.providers || [])],
+              catalogPacks: [...current.catalogPacks, ...(parsed.catalogPacks || [])],
+            };
+      await writeJson(REPO_KEY, next);
+      return {
+        addedTrackers: parsed.trackers?.length || 0,
+        addedProviders: parsed.providers?.length || 0,
+        addedCatalogPacks: parsed.catalogPacks?.length || 0,
+        addedCatalogItems: (parsed.catalogPacks || []).reduce((s, p) => s + p.items.length, 0),
+        formatDetected: 'kinetix-json' as const,
+        summary: buildRepoSummary(next),
+      };
     },
     exportRepositoryToFile: async () => null,
     exportRepositoryText: async (_opts: RepositoryExportOptions) =>

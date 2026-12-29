@@ -588,7 +588,9 @@ export const App: React.FC = () => {
         {/* Main Workspace Views */}
         <div
           className={
-            activeView === 'search' ? 'flex-1 flex flex-col overflow-hidden' : 'hidden'
+            activeView === 'search'
+              ? 'flex-1 flex flex-col overflow-hidden kinetix-view-enter'
+              : 'hidden'
           }
         >
           <SearchDiscoveryView
@@ -613,7 +615,9 @@ export const App: React.FC = () => {
 
         <div
           className={
-            activeView === 'anime' ? 'flex-1 flex flex-col overflow-hidden' : 'hidden'
+            activeView === 'anime'
+              ? 'flex-1 flex flex-col overflow-hidden kinetix-view-enter'
+              : 'hidden'
           }
         >
           <AnimeHubView
@@ -636,7 +640,9 @@ export const App: React.FC = () => {
 
         <div
           className={
-            activeView === 'downloads' ? 'flex-1 flex flex-col overflow-hidden' : 'hidden'
+            activeView === 'downloads'
+              ? 'flex-1 flex flex-col overflow-hidden kinetix-view-enter'
+              : 'hidden'
           }
         >
           <DownloadQueueTable

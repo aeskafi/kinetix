@@ -227,7 +227,7 @@ export const AnimeHubView: React.FC<AnimeHubViewProps> = ({
   return (
     <div className="flex-1 flex flex-col overflow-hidden bg-[#090c12]">
       {/* Header & Search Panel */}
-      <div className="px-4 py-3 bg-[#101520] border-b border-[#1f293d] flex flex-col gap-2.5 shrink-0">
+      <div className="px-3 sm:px-4 py-2.5 sm:py-3 bg-[#101520] border-b border-[#1f293d] flex flex-col gap-2 shrink-0">
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -241,8 +241,8 @@ export const AnimeHubView: React.FC<AnimeHubViewProps> = ({
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search anime (Frieren, Solo Leveling, Attack on Titan, One Piece, Studio Ghibli...)"
-              className="w-full pl-10 pr-10 py-2.5 bg-[#090c12] border border-[#1f293d] focus:border-fuchsia-500 focus:ring-2 focus:ring-fuchsia-500/15 rounded-xl text-xs sm:text-sm text-slate-100 placeholder-slate-500 outline-none transition"
+              placeholder="Search anime (Frieren, One Piece, Ghibli...)"
+              className="w-full pl-10 pr-10 py-2 sm:py-2.5 bg-[#090c12] border border-[#1f293d] focus:border-fuchsia-500 focus:ring-2 focus:ring-fuchsia-500/15 rounded-xl text-xs sm:text-sm text-slate-100 placeholder-slate-500 outline-none transition"
             />
             {query && (
               <button

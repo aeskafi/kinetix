@@ -3,15 +3,27 @@ package com.kinetix.mediamanager;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
+import android.os.Environment;
 
+import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
+import org.libtorrent4j.AddTorrentParams;
+import org.libtorrent4j.ErrorCode;
+import org.libtorrent4j.SessionHandle;
+import org.libtorrent4j.SessionManager;
+import org.libtorrent4j.Sha1Hash;
+import org.libtorrent4j.TorrentFlags;
+import org.libtorrent4j.TorrentHandle;
+import org.libtorrent4j.TorrentStatus;
+
 import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
@@ -25,6 +37,7 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.regex.Matcher;
@@ -38,6 +51,33 @@ public class KinetixMediaPlugin extends Plugin {
     private ServerSocket serverSocket;
     private int proxyPort = 0;
     private final ExecutorService executor = Executors.newCachedThreadPool();
+
+    // Embedded standalone BitTorrent engine (libtorrent4j)
+    private SessionManager torrentSession;
+    private final Map<String, Sha1Hash> gidToInfoHash = new ConcurrentHashMap<>();
+    private final Map<String, String> gidToSaveDir = new ConcurrentHashMap<>();
+
+    private synchronized SessionManager ensureTorrentSession() {
+        if (torrentSession == null) {
+            torrentSession = new SessionManager();
+            torrentSession.start();
+        } else if (!torrentSession.isRunning()) {
+            torrentSession.start();
+        }
+        return torrentSession;
+    }
+
+    private File getTorrentDownloadDir() {
+        File base = getContext().getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+        if (base == null) {
+            base = getContext().getFilesDir();
+        }
+        File dir = new File(base, "Kinetix");
+        if (!dir.exists()) {
+            dir.mkdirs();
+        }
+        return dir;
+    }
 
     private synchronized int ensureProxyRunning() throws Exception {
         if (serverSocket != null && !serverSocket.isClosed() && proxyPort > 0) {
@@ -173,7 +213,6 @@ public class KinetixMediaPlugin extends Plugin {
             String method = parts[0];
             String fullPath = parts[1];
 
-            // Drain headers and capture Range if present
             String rangeHeader = null;
             String hLine;
             while ((hLine = reader.readLine()) != null && !hLine.isEmpty()) {
@@ -207,8 +246,8 @@ public class KinetixMediaPlugin extends Plugin {
 
             HttpURLConnection conn = (HttpURLConnection) new URL(target).openConnection();
             conn.setInstanceFollowRedirects(true);
-            conn.setConnectTimeout(12000);
-            conn.setReadTimeout(20000);
+            conn.setConnectTimeout(15000);
+            conn.setReadTimeout(30000);
             conn.setRequestProperty("User-Agent", USER_AGENT);
             if (ref != null && !ref.isEmpty()) conn.setRequestProperty("Referer", ref);
             if (org != null && !org.isEmpty()) conn.setRequestProperty("Origin", org);
@@ -250,16 +289,18 @@ public class KinetixMediaPlugin extends Plugin {
                 return;
             }
 
+            String reason = code == 206 ? "Partial Content" : code == 200 ? "OK" : "Upstream";
             StringBuilder hdr = new StringBuilder();
-            hdr.append("HTTP/1.1 ").append(code).append(" OK\r\n");
+            hdr.append("HTTP/1.1 ").append(code).append(" ").append(reason).append("\r\n");
             if (contentType != null) {
                 hdr.append("Content-Type: ").append(contentType).append("\r\n");
             }
+            hdr.append("Accept-Ranges: bytes\r\n");
             String contentRange = conn.getHeaderField("Content-Range");
             if (contentRange != null) {
                 hdr.append("Content-Range: ").append(contentRange).append("\r\n");
             }
-            int contentLen = conn.getContentLength();
+            long contentLen = conn.getContentLengthLong();
             if (contentLen >= 0) {
                 hdr.append("Content-Length: ").append(contentLen).append("\r\n");
             }
@@ -286,6 +327,146 @@ public class KinetixMediaPlugin extends Plugin {
             return false;
         }
     }
+
+    // ========================================================================
+    // Embedded BitTorrent Engine Methods (libtorrent4j)
+    // ========================================================================
+
+    @PluginMethod
+    public void addTorrent(PluginCall call) {
+        String gid = call.getString("gid");
+        String magnetUri = call.getString("magnetUri");
+        if (gid == null || magnetUri == null || !magnetUri.startsWith("magnet:")) {
+            call.reject("Invalid gid or magnetUri");
+            return;
+        }
+        executor.execute(() -> {
+            try {
+                SessionManager sm = ensureTorrentSession();
+                File saveDir = getTorrentDownloadDir();
+                AddTorrentParams params = AddTorrentParams.parseMagnetUri(magnetUri);
+                params.savePath(saveDir.getAbsolutePath());
+                ErrorCode ec = new ErrorCode();
+                SessionHandle sh = new SessionHandle(sm.swig());
+                TorrentHandle handle = sh.addTorrent(params, ec);
+                if (ec.value() != 0 || handle == null || !handle.isValid()) {
+                    call.reject("Failed to add magnet: " + ec.message());
+                    return;
+                }
+                handle.unsetFlags(TorrentFlags.PAUSED);
+                handle.resume();
+                gidToInfoHash.put(gid, handle.infoHash());
+                gidToSaveDir.put(gid, saveDir.getAbsolutePath());
+
+                JSObject ret = new JSObject();
+                ret.put("ok", true);
+                ret.put("infoHash", handle.infoHash().toHex());
+                ret.put("saveDir", saveDir.getAbsolutePath());
+                call.resolve(ret);
+            } catch (Exception e) {
+                call.reject("Torrent engine error: " + e.getMessage());
+            }
+        });
+    }
+
+    @PluginMethod
+    public void pauseTorrent(PluginCall call) {
+        String gid = call.getString("gid");
+        if (gid == null || torrentSession == null) {
+            call.resolve(new JSObject().put("ok", false));
+            return;
+        }
+        Sha1Hash hash = gidToInfoHash.get(gid);
+        if (hash != null) {
+            TorrentHandle h = torrentSession.find(hash);
+            if (h != null && h.isValid()) {
+                h.unsetFlags(TorrentFlags.AUTO_MANAGED);
+                h.pause();
+            }
+        }
+        call.resolve(new JSObject().put("ok", true));
+    }
+
+    @PluginMethod
+    public void resumeTorrent(PluginCall call) {
+        String gid = call.getString("gid");
+        if (gid == null || torrentSession == null) {
+            call.resolve(new JSObject().put("ok", false));
+            return;
+        }
+        Sha1Hash hash = gidToInfoHash.get(gid);
+        if (hash != null) {
+            TorrentHandle h = torrentSession.find(hash);
+            if (h != null && h.isValid()) {
+                h.setFlags(TorrentFlags.AUTO_MANAGED);
+                h.resume();
+            }
+        }
+        call.resolve(new JSObject().put("ok", true));
+    }
+
+    @PluginMethod
+    public void removeTorrent(PluginCall call) {
+        String gid = call.getString("gid");
+        boolean deleteFiles = Boolean.TRUE.equals(call.getBoolean("deleteFiles", false));
+        if (gid == null || torrentSession == null) {
+            call.resolve(new JSObject().put("ok", true));
+            return;
+        }
+        Sha1Hash hash = gidToInfoHash.remove(gid);
+        gidToSaveDir.remove(gid);
+        if (hash != null) {
+            TorrentHandle h = torrentSession.find(hash);
+            if (h != null && h.isValid()) {
+                if (deleteFiles) {
+                    torrentSession.remove(h, SessionHandle.DELETE_FILES);
+                } else {
+                    torrentSession.remove(h);
+                }
+            }
+        }
+        call.resolve(new JSObject().put("ok", true));
+    }
+
+    @PluginMethod
+    public void getTorrentStats(PluginCall call) {
+        JSArray list = new JSArray();
+        if (torrentSession != null && torrentSession.isRunning()) {
+            for (Map.Entry<String, Sha1Hash> entry : gidToInfoHash.entrySet()) {
+                String gid = entry.getKey();
+                TorrentHandle h = torrentSession.find(entry.getValue());
+                if (h == null || !h.isValid()) continue;
+                TorrentStatus st = h.status();
+                JSObject obj = new JSObject();
+                obj.put("gid", gid);
+                obj.put("fileName", h.name() != null && !h.name().isEmpty() ? h.name() : gid);
+                obj.put("totalLength", st.totalWanted());
+                obj.put("completedLength", st.totalWantedDone());
+                obj.put("progress", Math.min(100.0, st.progress() * 100.0));
+                obj.put("downloadSpeed", st.downloadRate());
+                obj.put("uploadSpeed", st.uploadRate());
+                obj.put("numSeeders", st.numSeeds());
+                obj.put("connections", st.numPeers());
+                obj.put("saveDir", gidToSaveDir.getOrDefault(gid, ""));
+                boolean isPaused = (st.flags().and_(TorrentFlags.PAUSED)).nonZero();
+                String statusStr = st.isFinished() || st.isSeeding()
+                        ? "complete"
+                        : isPaused
+                        ? "paused"
+                        : "active";
+                obj.put("status", statusStr);
+                obj.put("hasMetadata", st.hasMetadata());
+                list.put(obj);
+            }
+        }
+        JSObject ret = new JSObject();
+        ret.put("torrents", list);
+        call.resolve(ret);
+    }
+
+    // ========================================================================
+    // Local HLS Proxy & Native Intent Launchers
+    // ========================================================================
 
     @PluginMethod
     public void startProxy(PluginCall call) {
@@ -363,7 +544,25 @@ public class KinetixMediaPlugin extends Plugin {
             ret.put("ok", true);
             call.resolve(ret);
         } catch (Exception e) {
-            call.reject("No torrent app found on device (install LibreTorrent or Flud).");
+            call.reject("No torrent app found on device.");
         }
+    }
+
+    @Override
+    protected void handleOnDestroy() {
+        try {
+            if (torrentSession != null && torrentSession.isRunning()) {
+                torrentSession.stop();
+            }
+        } catch (Exception ignored) {
+        }
+        try {
+            if (serverSocket != null && !serverSocket.isClosed()) {
+                serverSocket.close();
+            }
+        } catch (Exception ignored) {
+        }
+        executor.shutdownNow();
+        super.handleOnDestroy();
     }
 }

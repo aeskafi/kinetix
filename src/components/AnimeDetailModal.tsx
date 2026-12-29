@@ -305,35 +305,35 @@ export const AnimeDetailModal: React.FC<AnimeDetailModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-0 md:p-5"
+      className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-0 md:p-5 kinetix-backdrop-enter"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-5xl h-full md:h-auto md:max-h-[92vh] bg-[#0e131e] md:border border-[#24314a] rounded-none md:rounded-2xl shadow-2xl overflow-hidden flex flex-col"
+        className="w-full max-w-5xl h-full md:h-auto md:max-h-[92vh] bg-[#0e131e] md:border border-[#24314a] rounded-none md:rounded-2xl shadow-2xl overflow-hidden flex flex-col kinetix-sheet-enter"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Hero Banner Header */}
-        <div className="relative h-44 sm:h-52 shrink-0 bg-[#090d16] overflow-hidden border-b border-[#1f293d]">
+        {/* Hero Banner Header (padded cleanly below mobile status bar & notch) */}
+        <div className="relative h-52 sm:h-56 md:h-52 pt-[max(1.75rem,env(safe-area-inset-top))] md:pt-0 shrink-0 bg-[#090d16] overflow-hidden border-b border-[#1f293d]">
           {anime.bannerUrl && (
             <img
               src={anime.bannerUrl}
               alt=""
-              className="w-full h-full object-cover opacity-40"
+              className="absolute inset-0 w-full h-full object-cover opacity-40"
             />
           )}
-          <div className="absolute inset-0 bg-gradient-to-t from-[#0e131e] via-[#0e131e]/75 to-transparent" />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#0e131e] via-[#0e131e]/75 to-[#0e131e]/25" />
           <div className="absolute inset-0 bg-gradient-to-r from-[#0e131e] via-[#0e131e]/60 to-transparent" />
 
           <button
             type="button"
             onClick={onClose}
-            className="absolute top-[max(0.75rem,env(safe-area-inset-top))] right-3 z-20 p-2 rounded-xl bg-black/60 hover:bg-black/85 text-slate-100 border border-white/15 transition"
+            className="absolute top-[max(0.85rem,env(safe-area-inset-top))] right-3 z-20 p-2 rounded-xl bg-black/65 hover:bg-black/85 text-slate-100 border border-white/15 backdrop-blur-sm transition"
             title="Close"
           >
             <X className="w-4 h-4" />
           </button>
 
-          <div className="absolute inset-x-0 bottom-0 p-4 sm:p-5 flex items-end gap-4">
+          <div className="absolute inset-x-0 bottom-0 p-3.5 sm:p-5 flex items-end gap-3.5 sm:gap-4">
             {anime.posterUrl && (
               <img
                 src={anime.posterUrl}
