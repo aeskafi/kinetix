@@ -12,11 +12,11 @@
   }
 
   html.light {
-    --kx-bg: #f4f6fa;
+    --kx-bg: #f2f2f7;
     --kx-panel: #ffffff;
-    --kx-card: #f8fafc;
-    --kx-border: #e2e8f0;
-    --kx-text: #0f172a;
+    --kx-card: #f7f7fa;
+    --kx-border: #d1d1d6;
+    --kx-text: #1d1d1f;
   }
 
   html {
@@ -231,72 +231,149 @@ html.light .divide-\[\#1a2232\] > :not([hidden]) ~ :not([hidden]) {
   border-color: #edf1f7 !important;
 }
 
-/* 6. High-Contrast Typography & Inputs for Easy Daylight Reading */
+/* 6. Apple HIG High-Contrast Typography & Inputs (WCAG AA/AAA) */
 html.light .text-white,
 html.light .text-slate-100,
 html.light .text-slate-200 {
-  color: #0f172a !important;
+  color: #1d1d1f !important;
 }
 
 html.light .text-slate-300 {
-  color: #334155 !important;
+  color: #3a3a3c !important;
 }
 
 html.light .text-slate-400 {
-  color: #475569 !important;
+  color: #55555b !important;
 }
 
 html.light .text-slate-500,
 html.light .text-slate-600 {
-  color: #64748b !important;
+  color: #6e6e73 !important;
 }
 
 html.light input,
 html.light select,
 html.light textarea {
-  color: #0f172a;
+  color: #1d1d1f;
 }
 
 html.light input::placeholder,
 html.light textarea::placeholder {
-  color: #94a3b8 !important;
+  color: #8e8e93 !important;
 }
 
-/* Preserve crisp light ink on solid primary CTA buttons, badges & icons */
-html.light .bg-blue-600,
-html.light .bg-blue-600 span,
-html.light .bg-blue-600 svg,
-html.light .bg-emerald-600,
-html.light .bg-emerald-600 span,
-html.light .bg-emerald-600 svg,
-html.light .bg-purple-600,
-html.light .bg-purple-600 span,
-html.light .bg-purple-600 svg,
-html.light .bg-indigo-600,
-html.light .bg-indigo-600 span,
-html.light .bg-indigo-600 svg,
-html.light .bg-red-600,
-html.light .bg-red-600 span,
-html.light .bg-red-600 svg,
-html.light .bg-amber-600,
-html.light .bg-amber-600 span,
-html.light .bg-amber-600 svg,
-html.light .from-blue-600,
-html.light .from-blue-600 span,
-html.light .from-blue-500,
-html.light .from-blue-500 svg {
+/* Preserve crisp pure-white ink (#ffffff) inside ALL solid & gradient CTA buttons */
+html.light :is(
+  .bg-blue-600,
+  .bg-blue-500,
+  .bg-emerald-600,
+  .bg-emerald-600\/90,
+  .bg-emerald-500,
+  .bg-fuchsia-600,
+  .bg-fuchsia-500,
+  .bg-purple-600,
+  .bg-purple-500,
+  .bg-indigo-600,
+  .bg-indigo-500,
+  .bg-red-600,
+  .bg-red-500,
+  .bg-rose-600,
+  .bg-amber-600,
+  .bg-orange-600,
+  .bg-cyan-600,
+  .bg-teal-600,
+  .bg-violet-600,
+  .from-blue-600,
+  .from-blue-500,
+  .from-indigo-600,
+  .from-fuchsia-600,
+  .from-fuchsia-500,
+  .from-purple-600,
+  .from-emerald-600,
+  .from-red-600,
+  .from-amber-600
+),
+html.light :is(
+  .bg-blue-600,
+  .bg-blue-500,
+  .bg-emerald-600,
+  .bg-emerald-600\/90,
+  .bg-emerald-500,
+  .bg-fuchsia-600,
+  .bg-fuchsia-500,
+  .bg-purple-600,
+  .bg-purple-500,
+  .bg-indigo-600,
+  .bg-indigo-500,
+  .bg-red-600,
+  .bg-red-500,
+  .bg-rose-600,
+  .bg-amber-600,
+  .bg-orange-600,
+  .bg-cyan-600,
+  .bg-teal-600,
+  .bg-violet-600,
+  .from-blue-600,
+  .from-blue-500,
+  .from-indigo-600,
+  .from-fuchsia-600,
+  .from-fuchsia-500,
+  .from-purple-600,
+  .from-emerald-600,
+  .from-red-600,
+  .from-amber-600
+) * {
   color: #ffffff !important;
 }
 
-/* 7. Accessible Semantic Badge Colors in Light Mode */
+/* Keep translucent tinted pills readable with dark saturated ink (never washed out white) */
+html.light .bg-blue-600\/15,
+html.light .bg-blue-600\/20,
+html.light .bg-blue-600\/30,
+html.light .bg-blue-500\/15,
+html.light .bg-blue-500\/20 {
+  color: #0055b3 !important;
+}
+html.light .bg-blue-600\/15 *,
+html.light .bg-blue-600\/20 *,
+html.light .bg-blue-600\/30 *,
+html.light .bg-blue-500\/15 *,
+html.light .bg-blue-500\/20 * {
+  color: #0055b3 !important;
+}
+html.light .bg-fuchsia-500\/15,
+html.light .bg-fuchsia-600\/20,
+html.light .bg-fuchsia-600\/30 {
+  color: #86198f !important;
+}
+html.light .bg-fuchsia-500\/15 *,
+html.light .bg-fuchsia-600\/20 *,
+html.light .bg-fuchsia-600\/30 * {
+  color: #86198f !important;
+}
+html.light .bg-emerald-500\/15,
+html.light .bg-emerald-600\/20 {
+  color: #065f46 !important;
+}
+html.light .bg-emerald-500\/15 *,
+html.light .bg-emerald-600\/20 * {
+  color: #065f46 !important;
+}
+
+/* 7. Accessible Semantic Badge & Link Colors in Light Mode (Apple HIG Contrast) */
 html.light .text-emerald-300,
 html.light .text-emerald-400 {
-  color: #047857 !important;
+  color: #046c4e !important;
 }
 
 html.light .text-blue-300,
 html.light .text-blue-400 {
-  color: #1d4ed8 !important;
+  color: #0055b3 !important;
+}
+
+html.light .text-fuchsia-300,
+html.light .text-fuchsia-400 {
+  color: #a21caf !important;
 }
 
 html.light .text-purple-200,
@@ -307,7 +384,7 @@ html.light .text-purple-400 {
 
 html.light .text-amber-300,
 html.light .text-amber-400 {
-  color: #b45309 !important;
+  color: #9a3412 !important;
 }
 
 html.light .text-indigo-200,
@@ -324,6 +401,32 @@ html.light .text-red-200,
 html.light .text-red-300,
 html.light .text-red-400 {
   color: #b91c1c !important;
+}
+
+/* Apple-grade solid button tints on hover in Light Mode */
+html.light .bg-blue-600 {
+  background-color: #0071e3 !important;
+}
+html.light .bg-blue-600:hover {
+  background-color: #005bb5 !important;
+}
+html.light .bg-emerald-600 {
+  background-color: #1e8e3e !important;
+}
+html.light .bg-emerald-600:hover {
+  background-color: #167532 !important;
+}
+html.light .bg-fuchsia-600 {
+  background-color: #a21caf !important;
+}
+html.light .bg-fuchsia-600:hover {
+  background-color: #86198f !important;
+}
+html.light .bg-red-600 {
+  background-color: #c62828 !important;
+}
+html.light .bg-red-600:hover {
+  background-color: #991b1b !important;
 }
 
 /* Preserve rich cinematic contrast inside Hero Spotlight Carousels in Light Mode */
@@ -373,6 +476,12 @@ html.light .kinetix-spotlight .bg-\[\#0b101a\]\/75 {
   background-color: rgba(15, 23, 42, 0.82) !important;
   border-color: rgba(148, 163, 184, 0.28) !important;
   color: #e2e8f0 !important;
+}
+html.light .kinetix-spotlight .bg-blue-600\/30,
+html.light .kinetix-spotlight .bg-blue-600\/30 *,
+html.light .kinetix-spotlight .bg-fuchsia-600\/30,
+html.light .kinetix-spotlight .bg-fuchsia-600\/30 * {
+  color: #ffffff !important;
 }
 html.light nav[aria-label="Mobile Navigation"] {
   background-color: rgba(255, 255, 255, 0.96) !important;
