@@ -24,7 +24,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
   return (
     <nav
       aria-label="Mobile Navigation"
-      className="md:hidden shrink-0 bg-[#101520]/95 backdrop-blur-md border-t border-[#1f293d] px-2 pt-1.5 pb-[max(0.45rem,env(safe-area-inset-bottom))] flex items-center justify-around z-30"
+      className="md:hidden shrink-0 bg-[#101520]/95 backdrop-blur-md border-t border-[#1f293d] px-1.5 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] flex items-center justify-around gap-0.5 z-30 shadow-[0_-4px_16px_rgba(0,0,0,0.12)]"
     >
       <button
         type="button"

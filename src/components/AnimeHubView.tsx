@@ -373,7 +373,7 @@ export const AnimeHubView: React.FC<AnimeHubViewProps> = ({
       </div>
 
       {/* Scrollable Body */}
-      <div className="flex-1 overflow-y-auto p-3 lg:p-4 space-y-4">
+      <div className="flex-1 overflow-y-auto p-3 pb-6 lg:p-4 space-y-4">
         {/* Featured Anime Spotlight */}
         {!loading && spotlight && (
           <div className="relative rounded-2xl overflow-hidden border border-[#2a2948] bg-[#0e1222] shadow-lg">

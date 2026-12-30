@@ -583,7 +583,7 @@ export const App: React.FC = () => {
 
   return (
     <I18nProvider lang={activeLanguage}>
-      <div className="h-screen w-screen flex flex-col bg-[#090c12] text-slate-100 overflow-hidden">
+      <div className="h-[100dvh] w-screen flex flex-col bg-[#090c12] text-slate-100 overflow-hidden pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
         {/* IDM Top Action Toolbar */}
         <TopToolbar
           activeView={activeView}

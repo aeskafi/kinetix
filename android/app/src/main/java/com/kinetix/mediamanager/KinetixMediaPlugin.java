@@ -493,6 +493,29 @@ public class KinetixMediaPlugin extends Plugin {
     // Embedded BitTorrent Engine Methods (libtorrent4j)
     // ========================================================================
 
+    private void startDownloadService(String text) {
+        try {
+            Intent svc = new Intent(getContext(), KinetixDownloadService.class);
+            svc.setAction(KinetixDownloadService.ACTION_START);
+            svc.putExtra(KinetixDownloadService.EXTRA_TEXT, text);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                getContext().startForegroundService(svc);
+            } else {
+                getContext().startService(svc);
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void stopDownloadService() {
+        try {
+            Intent svc = new Intent(getContext(), KinetixDownloadService.class);
+            svc.setAction(KinetixDownloadService.ACTION_STOP);
+            getContext().startService(svc);
+        } catch (Exception ignored) {
+        }
+    }
+
     @PluginMethod
     public void addTorrent(PluginCall call) {
         String gid = call.getString("gid");
@@ -532,6 +555,7 @@ public class KinetixMediaPlugin extends Plugin {
 
                 gidToInfoHash.put(gid, infoHash);
                 gidToSaveDir.put(gid, saveDir.getAbsolutePath());
+                startDownloadService("Downloading torrent in background...");
 
                 JSObject ret = new JSObject();
                 ret.put("ok", true);
@@ -584,6 +608,7 @@ public class KinetixMediaPlugin extends Plugin {
                         if (h != null && h.isValid()) {
                             h.setFlags(TorrentFlags.AUTO_MANAGED);
                             h.resume();
+                            startDownloadService("Downloading torrent in background...");
                         }
                     }
                 }
@@ -623,6 +648,7 @@ public class KinetixMediaPlugin extends Plugin {
     public void getTorrentStats(PluginCall call) {
         executor.execute(() -> {
             JSArray list = new JSArray();
+            int activeDownloads = 0;
             try {
                 synchronized (sessionLock) {
                     if (torrentSession != null && torrentSession.isRunning()) {
@@ -650,6 +676,9 @@ public class KinetixMediaPlugin extends Plugin {
                                     : isPaused
                                     ? "paused"
                                     : "active";
+                            if ("active".equals(statusStr)) {
+                                activeDownloads++;
+                            }
                             if (isFinished && !Boolean.TRUE.equals(gidExported.get(gid))) {
                                 gidExported.put(gid, true);
                                 // Release open file handles immediately so OS storage & MediaStore
@@ -676,6 +705,9 @@ public class KinetixMediaPlugin extends Plugin {
                     }
                 }
             } catch (Throwable ignored) {
+            }
+            if (activeDownloads == 0 && !gidToInfoHash.isEmpty()) {
+                stopDownloadService();
             }
             JSObject ret = new JSObject();
             ret.put("torrents", list);
@@ -1063,6 +1095,7 @@ public class KinetixMediaPlugin extends Plugin {
 
     @Override
     protected void handleOnDestroy() {
+        stopDownloadService();
         try {
             Intent svc = new Intent(getContext(), KinetixProxyService.class);
             svc.setAction(KinetixProxyService.ACTION_STOP);

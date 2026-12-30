@@ -326,6 +326,60 @@ html.light .text-red-400 {
   color: #b91c1c !important;
 }
 
+/* Preserve rich cinematic contrast inside Hero Spotlight Carousels in Light Mode */
+html.light .kinetix-spotlight {
+  background-color: #0f172a !important;
+  border-color: #cbd5e1 !important;
+  box-shadow: 0 14px 32px -10px rgba(15, 23, 42, 0.25) !important;
+}
+html.light .kinetix-spotlight .text-white,
+html.light .kinetix-spotlight .text-slate-100,
+html.light .kinetix-spotlight .text-slate-200 {
+  color: #f8fafc !important;
+}
+html.light .kinetix-spotlight .text-slate-300 {
+  color: #cbd5e1 !important;
+}
+html.light .kinetix-spotlight .text-slate-400 {
+  color: #94a3b8 !important;
+}
+html.light .kinetix-spotlight .text-amber-300,
+html.light .kinetix-spotlight .text-amber-400 {
+  color: #fcd34d !important;
+}
+html.light .kinetix-spotlight .text-cyan-300,
+html.light .kinetix-spotlight .text-cyan-400 {
+  color: #67e8f9 !important;
+}
+html.light .kinetix-spotlight .text-blue-300,
+html.light .kinetix-spotlight .text-blue-400 {
+  color: #93c5fd !important;
+}
+html.light .kinetix-spotlight .text-purple-200,
+html.light .kinetix-spotlight .text-purple-300,
+html.light .kinetix-spotlight .text-purple-400 {
+  color: #d8b4fe !important;
+}
+html.light .kinetix-spotlight .text-emerald-300,
+html.light .kinetix-spotlight .text-emerald-400 {
+  color: #6ee7b7 !important;
+}
+html.light .kinetix-spotlight .bg-\[\#161e2e\]\/90 {
+  background-color: rgba(30, 41, 59, 0.92) !important;
+  border-color: rgba(148, 163, 184, 0.35) !important;
+  color: #f8fafc !important;
+}
+html.light .kinetix-spotlight .bg-\[\#0b101a\]\/75 {
+  background-color: rgba(15, 23, 42, 0.82) !important;
+  border-color: rgba(148, 163, 184, 0.28) !important;
+  color: #e2e8f0 !important;
+}
+html.light nav[aria-label="Mobile Navigation"] {
+  background-color: rgba(255, 255, 255, 0.96) !important;
+  border-color: #e2e8f0 !important;
+  box-shadow: 0 -4px 20px rgba(15, 23, 42, 0.08) !important;
+}
+
 /* SVG Chart Gridlines in Light Mode */
 html.light svg line {
   stroke: #cbd5e1 !important;
