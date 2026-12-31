@@ -174,22 +174,41 @@ jobs:
           npm run build
           npx cap sync android
 
-      - name: Decode Android Release Keystore (if configured)
+      - name: Decode & Validate Android Release Keystore
         id: keystore
         shell: bash
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          IS_RELEASE: ${{ startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish_release) }}
         run: |
-          if [ -n "$KEYSTORE_B64" ]; then
-            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/kinetix-release.jks"
+          missing=()
+          [ -z "$KEYSTORE_B64" ] && missing+=("ANDROID_KEYSTORE_BASE64")
+          [ -z "$KEYSTORE_PASSWORD" ] && missing+=("ANDROID_KEYSTORE_PASSWORD")
+          [ -z "$KEY_ALIAS" ] && missing+=("ANDROID_KEY_ALIAS")
+          [ -z "$KEY_PASSWORD" ] && missing+=("ANDROID_KEY_PASSWORD")
+
+          if [ ${#missing[@]} -eq 0 ]; then
+            KEYSTORE_FILE="$RUNNER_TEMP/kinetix-release.jks"
+            printf '%s' "$KEYSTORE_B64" | tr -d '\n\r ' | base64 -d > "$KEYSTORE_FILE"
+            chmod 600 "$KEYSTORE_FILE"
+            if [ ! -s "$KEYSTORE_FILE" ]; then
+              echo "::error::Decoded ANDROID_KEYSTORE_BASE64 produced an empty file."
+              exit 1
+            fi
             echo "signed=true" >> "$GITHUB_OUTPUT"
             echo "Release keystore detected — building signed release APK."
+          elif [ "$IS_RELEASE" = "true" ]; then
+            echo "::error::Missing required Android release signing secrets: ${missing[*]}. Refusing to fall back to an ephemeral debug key because updates signed with different keys cannot install over previous versions."
+            exit 1
           else
+            echo "::warning::Missing signing secrets (${missing[*]}) — falling back to debug APK for non-release test build only."
             echo "signed=false" >> "$GITHUB_OUTPUT"
-            echo "ANDROID_KEYSTORE_BASE64 not set — falling back to debug APK."
           fi
 
-      - name: Build Android APK (release or debug fallback)
+      - name: Build Android APK (release or test debug fallback)
         working-directory: android
         env:
           ANDROID_KEYSTORE_PATH: ${{ steps.keystore.outputs.signed == 'true' && format('{0}/kinetix-release.jks', runner.temp) || '' }}
@@ -204,6 +223,33 @@ jobs:
             ./gradlew assembleDebug --no-daemon
           fi
 
+      - name: Verify Android Release APK Signature
+        if: steps.keystore.outputs.signed == 'true'
+        shell: bash
+        run: |
+          APK="android/app/build/outputs/apk/release/app-release.apk"
+          if [ ! -f "$APK" ]; then
+            echo "::error::Expected signed release APK at $APK but it was not produced."
+            exit 1
+          fi
+          APKSIGNER=""
+          if [ -n "${ANDROID_HOME:-}" ] && [ -d "$ANDROID_HOME/build-tools" ]; then
+            APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1 || true)
+          fi
+          if [ -z "$APKSIGNER" ] && [ -n "${ANDROID_SDK_ROOT:-}" ] && [ -d "$ANDROID_SDK_ROOT/build-tools" ]; then
+            APKSIGNER=$(find "$ANDROID_SDK_ROOT/build-tools" -name apksigner -type f | sort -V | tail -n 1 || true)
+          fi
+          if [ -z "$APKSIGNER" ]; then
+            echo "::error::apksigner not found — cannot verify release APK signature."
+            exit 1
+          fi
+          CERT_OUT=$("$APKSIGNER" verify --print-certs "$APK")
+          echo "$CERT_OUT"
+          if echo "$CERT_OUT" | grep -qi "CN=Android Debug"; then
+            echo "::error::Release APK is unexpectedly signed with an Android Debug certificate."
+            exit 1
+          fi
+
       - name: Clean up temporary keystore
         if: always()
         shell: bash
@@ -214,10 +260,10 @@ jobs:
         run: |
           VERSION=$(node -p "require('./package.json').version")
           mkdir -p release
-          if [ -f android/app/build/outputs/apk/release/app-release.apk ]; then
+          if [ "${{ steps.keystore.outputs.signed }}" = "true" ]; then
             cp android/app/build/outputs/apk/release/app-release.apk "release/Kinetix-${VERSION}-android.apk"
           else
-            cp android/app/build/outputs/apk/debug/app-debug.apk "release/Kinetix-${VERSION}-android.apk"
+            cp android/app/build/outputs/apk/debug/app-debug.apk "release/Kinetix-${VERSION}-android-debug.apk"
           fi
           ls -lh release/
 
