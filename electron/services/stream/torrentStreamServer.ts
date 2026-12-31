@@ -10,6 +10,13 @@ import type {
 import { aria2Controller } from '../aria2/aria2RpcClient';
 import { getActiveTrackers } from '../aria2/aria2Sidecar';
 
+interface Aria2FileEntry {
+  index?: string;
+  path?: string;
+  length?: string;
+  completedLength?: string;
+}
+
 interface StreamSession {
   streamId: string;
   gid: string;
@@ -17,16 +24,26 @@ interface StreamSession {
   title: string;
   filePath: string | null;
   fileName: string;
+  fileIndex: number;
+  fileOffset: number;
+  fileLength: number;
+  pieceLength: number;
+  numPieces: number;
+  bitfield: string;
   totalLength: number;
   completedLength: number;
   downloadSpeed: number;
   numSeeders: number;
+  optionsApplied: boolean;
+  isComplete: boolean;
   state: TorrentStreamStatus['state'];
   error?: string;
 }
 
 const VIDEO_EXTS = new Set(['.mp4', '.mkv', '.webm', '.mov', '.m4v', '.avi']);
-const MIN_READY_BYTES = 512 * 1024; // 512 KB initial buffer before launching playback
+const MIN_CONTIGUOUS_HEAD_BYTES = 2 * 1024 * 1024; // 2 MB contiguous head before auto-starting player
+const PIECE_WAIT_POLL_MS = 350;
+const PIECE_WAIT_TIMEOUT_MS = 90_000;
 
 function getContentType(filePath: string): string {
   const ext = path.extname(filePath).toLowerCase();
@@ -47,20 +64,53 @@ function getContentType(filePath: string): string {
   }
 }
 
-function findLargestVideoFile(files: Array<{ path?: string; length?: string }>): string | null {
-  let bestPath: string | null = null;
-  let bestSize = -1;
-  for (const f of files) {
-    const p = f.path;
-    if (!p) continue;
-    const ext = path.extname(p).toLowerCase();
+function isPieceComplete(bitfieldHex: string, pieceIndex: number): boolean {
+  if (!bitfieldHex || pieceIndex < 0) return false;
+  const charIdx = Math.floor(pieceIndex / 4);
+  if (charIdx >= bitfieldHex.length) return false;
+  const nibble = parseInt(bitfieldHex[charIdx], 16);
+  if (Number.isNaN(nibble)) return false;
+  const bitOffset = 3 - (pieceIndex % 4);
+  return ((nibble >> bitOffset) & 1) === 1;
+}
+
+function selectLargestVideoFile(files: Aria2FileEntry[]): {
+  filePath: string;
+  fileIndex: number;
+  fileOffset: number;
+  fileLength: number;
+} | null {
+  let runningOffset = 0;
+  let best: {
+    filePath: string;
+    fileIndex: number;
+    fileOffset: number;
+    fileLength: number;
+  } | null = null;
+
+  for (let i = 0; i < files.length; i++) {
+    const f = files[i];
     const len = parseInt(f.length || '0', 10) || 0;
-    if (VIDEO_EXTS.has(ext) && len > bestSize) {
-      bestPath = p;
-      bestSize = len;
+    const p = f.path || '';
+    const ext = path.extname(p).toLowerCase();
+    const idx = parseInt(f.index || String(i + 1), 10) || i + 1;
+
+    if (p && VIDEO_EXTS.has(ext) && len > (best?.fileLength ?? -1)) {
+      best = {
+        filePath: p,
+        fileIndex: idx,
+        fileOffset: runningOffset,
+        fileLength: len,
+      };
     }
+    runningOffset += len;
   }
-  return bestPath;
+
+  return best;
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 export class TorrentStreamServer {
@@ -109,9 +159,11 @@ export class TorrentStreamServer {
       dir,
       'follow-torrent': 'true',
       'bt-save-metadata': 'false',
-      'bt-prioritize-piece': 'head=20M,tail=20M',
+      'bt-prioritize-piece': 'head=32M,tail=16M',
       'file-allocation': 'none',
       'seed-time': '0',
+      'enable-dht': 'true',
+      'bt-enable-lpd': 'true',
       'max-connection-per-server': '16',
     };
     if (trackers.length > 0) {
@@ -130,10 +182,18 @@ export class TorrentStreamServer {
       title: title || 'P2P Stream',
       filePath: null,
       fileName: title || 'Fetching metadata...',
+      fileIndex: 1,
+      fileOffset: 0,
+      fileLength: 0,
+      pieceLength: 0,
+      numPieces: 0,
+      bitfield: '',
       totalLength: 0,
       completedLength: 0,
       downloadSpeed: 0,
       numSeeders: 0,
+      optionsApplied: false,
+      isComplete: false,
       state: 'metadata',
     };
     this.sessions.set(streamId, session);
@@ -146,6 +206,36 @@ export class TorrentStreamServer {
     };
   }
 
+  private isByteRangeReady(session: StreamSession, fileStart: number, fileEnd: number): boolean {
+    if (session.isComplete) return true;
+    if (!session.pieceLength || !session.bitfield) return false;
+    const firstPiece = Math.floor((session.fileOffset + fileStart) / session.pieceLength);
+    const lastPiece = Math.floor((session.fileOffset + fileEnd) / session.pieceLength);
+    for (let p = firstPiece; p <= lastPiece; p++) {
+      if (!isPieceComplete(session.bitfield, p)) return false;
+    }
+    return true;
+  }
+
+  private getContiguousHeadBytes(session: StreamSession): number {
+    if (session.isComplete) return session.fileLength;
+    if (!session.pieceLength || !session.bitfield || session.fileLength <= 0) return 0;
+
+    const firstPiece = Math.floor(session.fileOffset / session.pieceLength);
+    const lastPiece = Math.floor(
+      (session.fileOffset + Math.max(0, session.fileLength - 1)) / session.pieceLength
+    );
+    let contiguousEnd = 0;
+
+    for (let p = firstPiece; p <= lastPiece; p++) {
+      if (!isPieceComplete(session.bitfield, p)) break;
+      const pieceEndInTorrent = (p + 1) * session.pieceLength;
+      contiguousEnd = Math.min(session.fileLength, pieceEndInTorrent - session.fileOffset);
+      if (contiguousEnd >= MIN_CONTIGUOUS_HEAD_BYTES) break;
+    }
+    return Math.max(0, contiguousEnd);
+  }
+
   private async refreshSession(session: StreamSession): Promise<void> {
     const status = await aria2Controller.callRpc<any>('aria2.tellStatus', [
       session.gid,
@@ -156,6 +246,9 @@ export class TorrentStreamServer {
         'completedLength',
         'downloadSpeed',
         'numSeeders',
+        'pieceLength',
+        'numPieces',
+        'bitfield',
         'files',
         'followedBy',
         'errorMessage',
@@ -169,6 +262,7 @@ export class TorrentStreamServer {
     // Follow magnet metadata GID to the actual BitTorrent download GID
     if (Array.isArray(status.followedBy) && status.followedBy.length > 0) {
       session.gid = status.followedBy[0];
+      session.optionsApplied = false;
       return this.refreshSession(session);
     }
 
@@ -176,6 +270,10 @@ export class TorrentStreamServer {
     session.completedLength = parseInt(status.completedLength || '0', 10) || 0;
     session.downloadSpeed = parseInt(status.downloadSpeed || '0', 10) || 0;
     session.numSeeders = parseInt(status.numSeeders || '0', 10) || 0;
+    session.pieceLength = parseInt(status.pieceLength || '0', 10) || 0;
+    session.numPieces = parseInt(status.numPieces || '0', 10) || 0;
+    session.bitfield = typeof status.bitfield === 'string' ? status.bitfield : '';
+    session.isComplete = status.status === 'complete';
 
     if (status.status === 'error') {
       session.state = 'error';
@@ -183,20 +281,36 @@ export class TorrentStreamServer {
       return;
     }
 
-    const files = Array.isArray(status.files) ? status.files : [];
-    const videoPath = findLargestVideoFile(files);
-    if (videoPath) {
-      session.filePath = videoPath;
-      session.fileName = path.basename(videoPath);
+    const files: Aria2FileEntry[] = Array.isArray(status.files) ? status.files : [];
+    const selected = selectLargestVideoFile(files);
+    if (selected) {
+      session.filePath = selected.filePath;
+      session.fileName = path.basename(selected.filePath);
+      session.fileIndex = selected.fileIndex;
+      session.fileOffset = selected.fileOffset;
+      session.fileLength = selected.fileLength;
+
+      // Focus aria2c bandwidth on ONLY the selected video file and prioritize head/tail pieces
+      if (!session.optionsApplied && files.length > 0) {
+        session.optionsApplied = true;
+        const changeOpts: Record<string, string> = {
+          'bt-prioritize-piece': 'head=32M,tail=16M',
+        };
+        if (files.length > 1) {
+          changeOpts['select-file'] = String(selected.fileIndex);
+        }
+        void aria2Controller.callRpc('aria2.changeOption', [session.gid, changeOpts]);
+      }
     }
 
     const exists = session.filePath ? fs.existsSync(session.filePath) : false;
-    const minNeeded =
-      session.totalLength > 0
-        ? Math.min(MIN_READY_BYTES, session.totalLength)
-        : MIN_READY_BYTES;
+    const headReadyBytes = this.getContiguousHeadBytes(session);
+    const neededHead =
+      session.fileLength > 0
+        ? Math.min(MIN_CONTIGUOUS_HEAD_BYTES, session.fileLength)
+        : MIN_CONTIGUOUS_HEAD_BYTES;
 
-    if (exists && (session.completedLength >= minNeeded || status.status === 'complete')) {
+    if (exists && (session.isComplete || headReadyBytes >= neededHead)) {
       session.state = 'ready';
     } else if (session.filePath) {
       session.state = 'buffering';
@@ -224,9 +338,10 @@ export class TorrentStreamServer {
     }
 
     await this.refreshSession(session);
+    const effectiveTotal = session.fileLength || session.totalLength;
     const progress =
-      session.totalLength > 0
-        ? Math.min(100, Number(((session.completedLength / session.totalLength) * 100).toFixed(1)))
+      effectiveTotal > 0
+        ? Math.min(100, Number(((session.completedLength / effectiveTotal) * 100).toFixed(1)))
         : 0;
 
     return {
@@ -234,7 +349,7 @@ export class TorrentStreamServer {
       ready: session.state === 'ready',
       state: session.state,
       fileName: session.fileName,
-      totalLength: session.totalLength,
+      totalLength: effectiveTotal,
       completedLength: session.completedLength,
       progress,
       downloadSpeed: session.downloadSpeed,
@@ -277,6 +392,41 @@ export class TorrentStreamServer {
     }
   }
 
+  private async waitForMetadata(
+    session: StreamSession,
+    streamId: string,
+    isClosed: () => boolean
+  ): Promise<boolean> {
+    const deadline = Date.now() + 45_000;
+    while (this.sessions.has(streamId) && !isClosed() && Date.now() < deadline) {
+      await this.refreshSession(session);
+      if (session.state === 'error') return false;
+      if (session.filePath && session.fileLength > 0 && fs.existsSync(session.filePath)) {
+        return true;
+      }
+      await sleep(PIECE_WAIT_POLL_MS);
+    }
+    return Boolean(session.filePath && session.fileLength > 0 && fs.existsSync(session.filePath));
+  }
+
+  private async waitForPieceAtOffset(
+    session: StreamSession,
+    streamId: string,
+    filePos: number,
+    isClosed: () => boolean
+  ): Promise<boolean> {
+    const deadline = Date.now() + PIECE_WAIT_TIMEOUT_MS;
+    while (this.sessions.has(streamId) && !isClosed() && Date.now() < deadline) {
+      if (this.isByteRangeReady(session, filePos, filePos)) {
+        return true;
+      }
+      await sleep(PIECE_WAIT_POLL_MS);
+      await this.refreshSession(session);
+      if (session.state === 'error') return false;
+    }
+    return this.isByteRangeReady(session, filePos, filePos);
+  }
+
   private async handleRequest(
     req: http.IncomingMessage,
     res: http.ServerResponse
@@ -297,90 +447,150 @@ export class TorrentStreamServer {
       return;
     }
 
-    // Wait briefly (up to 20s) if the player connects while metadata/head buffer is arriving
-    const deadline = Date.now() + 20_000;
-    while (this.sessions.has(streamId) && Date.now() < deadline) {
-      await this.refreshSession(session);
-      if (session.state === 'ready' && session.filePath && fs.existsSync(session.filePath)) {
-        break;
-      }
-      if (session.state === 'error') {
-        res.writeHead(502);
-        res.end(session.error || 'Stream error');
-        return;
-      }
-      await new Promise((r) => setTimeout(r, 400));
-    }
+    let clientClosed = false;
+    req.on('close', () => {
+      clientClosed = true;
+    });
+    res.on('close', () => {
+      clientClosed = true;
+    });
 
-    if (!session.filePath || !fs.existsSync(session.filePath)) {
-      res.writeHead(504);
-      res.end('Timed out waiting for torrent metadata');
+    const hasMeta = await this.waitForMetadata(session, streamId, () => clientClosed);
+    if (clientClosed) return;
+    if (!hasMeta || !session.filePath) {
+      res.writeHead(session.state === 'error' ? 502 : 504);
+      res.end(session.error || 'Timed out waiting for torrent metadata');
       return;
     }
 
-    const stat = fs.statSync(session.filePath);
-    const totalSize = session.totalLength > 0 ? Math.max(session.totalLength, stat.size) : stat.size;
+    const totalSize = session.fileLength;
     const contentType = getContentType(session.filePath);
     const rangeHeader = req.headers.range;
 
+    let start = 0;
+    let end = Math.max(0, totalSize - 1);
+    let isPartial = false;
+
     if (rangeHeader) {
       const m = rangeHeader.match(/bytes=(\d*)-(\d*)/);
-      const start = m && m[1] ? parseInt(m[1], 10) : 0;
-      const requestedEnd = m && m[2] ? parseInt(m[2], 10) : Math.max(totalSize - 1, 0);
-      const maxAvailableEnd = Math.max(stat.size - 1, 0);
-      const end = Math.min(requestedEnd, maxAvailableEnd);
-
-      if (start > end || start >= stat.size) {
-        res.writeHead(416, {
-          'Content-Range': `bytes */${totalSize}`,
-        });
-        res.end();
-        return;
+      if (m) {
+        if (m[1] === '' && m[2] !== '') {
+          // Suffix range: bytes=-500
+          const suffixLen = parseInt(m[2], 10) || 0;
+          start = Math.max(0, totalSize - suffixLen);
+          end = Math.max(0, totalSize - 1);
+        } else {
+          start = m[1] ? parseInt(m[1], 10) : 0;
+          end = m[2] ? Math.min(parseInt(m[2], 10), Math.max(0, totalSize - 1)) : Math.max(0, totalSize - 1);
+        }
+        isPartial = true;
       }
+    }
 
-      const chunkSize = end - start + 1;
-      res.writeHead(206, {
-        'Content-Range': `bytes ${start}-${end}/${totalSize}`,
-        'Accept-Ranges': 'bytes',
-        'Content-Length': String(chunkSize),
-        'Content-Type': contentType,
-        'Cache-Control': 'no-cache',
+    if (start >= totalSize || start > end) {
+      res.writeHead(416, {
+        'Content-Range': `bytes */${totalSize}`,
       });
-
-      if (req.method === 'HEAD') {
-        res.end();
-        return;
-      }
-
-      const readStream = fs.createReadStream(session.filePath, { start, end });
-      req.on('close', () => readStream.destroy());
-      readStream.on('error', () => {
-        if (!res.headersSent) res.writeHead(500);
-        res.end();
-      });
-      readStream.pipe(res);
+      res.end();
       return;
     }
 
-    res.writeHead(200, {
+    const contentLength = end - start + 1;
+    const headers: http.OutgoingHttpHeaders = {
       'Accept-Ranges': 'bytes',
-      'Content-Length': String(stat.size),
+      'Content-Length': String(contentLength),
       'Content-Type': contentType,
       'Cache-Control': 'no-cache',
-    });
+      Connection: 'keep-alive',
+    };
+    if (isPartial) {
+      headers['Content-Range'] = `bytes ${start}-${end}/${totalSize}`;
+    }
 
+    // Respond immediately to HEAD probes with real metadata length so VLC/mpv can seek cleanly
     if (req.method === 'HEAD') {
+      res.writeHead(isPartial ? 206 : 200, headers);
       res.end();
       return;
     }
 
-    const readStream = fs.createReadStream(session.filePath);
-    req.on('close', () => readStream.destroy());
-    readStream.on('error', () => {
-      if (!res.headersSent) res.writeHead(500);
-      res.end();
-    });
-    readStream.pipe(res);
+    // Ensure the VERY first requested byte is actually downloaded before sending headers
+    const firstReady = await this.waitForPieceAtOffset(session, streamId, start, () => clientClosed);
+    if (clientClosed) return;
+    if (!firstReady) {
+      res.writeHead(session.state === 'error' ? 502 : 504);
+      res.end(session.error || 'Timed out waiting for requested video piece');
+      return;
+    }
+
+    res.writeHead(isPartial ? 206 : 200, headers);
+
+    // Piece-aware streaming loop: NEVER read un-downloaded sparse-file zeros!
+    let fd: number | null = null;
+    try {
+      fd = fs.openSync(session.filePath, 'r');
+      let pos = start;
+      const maxReadChunk = 512 * 1024; // 512 KB chunks for smooth backpressure
+
+      while (pos <= end && this.sessions.has(streamId) && !clientClosed) {
+        if (!this.isByteRangeReady(session, pos, pos)) {
+          const pieceReady = await this.waitForPieceAtOffset(
+            session,
+            streamId,
+            pos,
+            () => clientClosed
+          );
+          if (!pieceReady || clientClosed) break;
+        }
+
+        // Determine the contiguous end of the current downloaded piece
+        let pieceEndInFile = end;
+        if (!session.isComplete && session.pieceLength > 0) {
+          const currentPiece = Math.floor((session.fileOffset + pos) / session.pieceLength);
+          pieceEndInFile = Math.min(
+            end,
+            (currentPiece + 1) * session.pieceLength - session.fileOffset - 1
+          );
+        }
+
+        const chunkEnd = Math.min(pieceEndInFile, pos + maxReadChunk - 1);
+        const bytesToRead = chunkEnd - pos + 1;
+        if (bytesToRead <= 0) break;
+
+        const buf = Buffer.allocUnsafe(bytesToRead);
+        const bytesRead = fs.readSync(fd, buf, 0, bytesToRead, pos);
+        if (bytesRead <= 0) break;
+
+        const slice = bytesRead === bytesToRead ? buf : buf.subarray(0, bytesRead);
+        const canContinue = res.write(slice);
+        pos += bytesRead;
+
+        if (!canContinue) {
+          await new Promise<void>((resolve) => {
+            const onDone = () => {
+              res.removeListener('drain', onDone);
+              res.removeListener('close', onDone);
+              resolve();
+            };
+            res.once('drain', onDone);
+            res.once('close', onDone);
+          });
+        }
+      }
+    } catch {
+      // client disconnect or torrent removed mid-stream
+    } finally {
+      if (fd !== null) {
+        try {
+          fs.closeSync(fd);
+        } catch {
+          // ignore
+        }
+      }
+      if (!res.writableEnded) {
+        res.end();
+      }
+    }
   }
 }
 

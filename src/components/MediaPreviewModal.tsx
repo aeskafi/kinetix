@@ -185,13 +185,14 @@ export const MediaPreviewModal: React.FC<MediaPreviewModalProps> = ({
 
     if (rel.directUrl) {
       const streamTitle = `${item.title} — ${rel.quality}`;
-      setActiveStream({
-        url: rel.directUrl,
-        title: streamTitle,
-        source: 'direct',
-      });
       if (openExternalPlayer) {
         void handlePlayExternal(rel.directUrl, streamTitle, openExternalPlayer);
+      } else {
+        setActiveStream({
+          url: rel.directUrl,
+          title: streamTitle,
+          source: 'direct',
+        });
       }
       return;
     }
@@ -201,14 +202,15 @@ export const MediaPreviewModal: React.FC<MediaPreviewModalProps> = ({
         const target = rel.magnetUri || rel.torrentUrl!;
         const resolved = await window.kinetix.resolveRealDebrid(target);
         const streamTitle = `${item.title} — ${resolved.filename || rel.quality}`;
-        setActiveStream({
-          url: resolved.directUrl,
-          title: streamTitle,
-          source: 'debrid',
-        });
         onNotify?.('Stream Ready (Real-Debrid)', resolved.filename || rel.title);
         if (openExternalPlayer) {
           void handlePlayExternal(resolved.directUrl, streamTitle, openExternalPlayer);
+        } else {
+          setActiveStream({
+            url: resolved.directUrl,
+            title: streamTitle,
+            source: 'debrid',
+          });
         }
       } catch (err) {
         onNotify?.(
@@ -256,14 +258,17 @@ export const MediaPreviewModal: React.FC<MediaPreviewModalProps> = ({
             });
             if (st.ready && !launched) {
               launched = true;
-              setActiveStream({
-                url: st.url,
-                title: `${item.title} — ${st.fileName || rel.quality}`,
-                source: 'p2p',
-                streamId: st.streamId,
-              });
               if (openExternalPlayer) {
+                // Do NOT mount the in-app <video> element behind an external player
+                // (avoids dual competing HTTP streams and background Chromium decode lag)
                 void handlePlayExternal(st.url, streamTitle, openExternalPlayer);
+              } else {
+                setActiveStream({
+                  url: st.url,
+                  title: `${item.title} — ${st.fileName || rel.quality}`,
+                  source: 'p2p',
+                  streamId: st.streamId,
+                });
               }
             }
             if (st.state === 'error' && p2pPollRef.current) {
@@ -499,6 +504,26 @@ export const MediaPreviewModal: React.FC<MediaPreviewModalProps> = ({
                       : 'Direct Online Stream'}
                   </span>
                 </div>
+                {/\.(mkv|avi|mov)(\?|$)/i.test(activeStream.title) && preferredPlayer && (
+                  <div className="absolute bottom-14 left-1/2 -translate-x-1/2 max-w-[92%] px-3 py-2 rounded-xl bg-black/85 backdrop-blur-sm border border-amber-500/45 text-amber-200 text-[11px] flex items-center gap-2.5 shadow-lg">
+                    <span>
+                      MKV/HEVC/AC3 may have no audio or black screen in-app — open in{' '}
+                      <strong>{preferredPlayer.toUpperCase()}</strong> for full playback.
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const url = activeStream.url;
+                        const title = activeStream.title;
+                        setActiveStream(null);
+                        void handlePlayExternal(url, title, preferredPlayer);
+                      }}
+                      className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold shrink-0 transition"
+                    >
+                      Open {preferredPlayer}
+                    </button>
+                  </div>
+                )}
                 <div className="absolute top-3 right-3 flex items-center gap-1.5">
                   {preferredPlayer && (
                     <button
