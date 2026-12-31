@@ -390,6 +390,27 @@ export interface SecurityUnlockResult {
   lockedUntilIso: string | null;
 }
 
+export interface TorrentStreamStartResult {
+  streamId: string;
+  gid: string;
+  url: string;
+  title: string;
+}
+
+export interface TorrentStreamStatus {
+  streamId: string;
+  ready: boolean;
+  state: 'metadata' | 'buffering' | 'ready' | 'error';
+  fileName: string;
+  totalLength: number;
+  completedLength: number;
+  progress: number;
+  downloadSpeed: number;
+  numSeeders: number;
+  url: string;
+  error?: string;
+}
+
 export interface TelemetryBroadcast {
   tasks: DownloadTaskItem[];
   globalDownloadSpeed: number;
@@ -431,6 +452,9 @@ export interface KinetixElectronAPI {
   getMediaPreview: (item: MediaSearchItem) => Promise<MediaPreviewInfo>;
   probeDirectUrl: (url: string) => Promise<DirectProbeResult>;
   resolveRealDebrid: (magnetOrUrl: string) => Promise<{ directUrl: string; filename: string; sizeBytes: number }>;
+  startTorrentStream: (magnetOrUrl: string, title?: string) => Promise<TorrentStreamStartResult>;
+  getTorrentStreamStatus: (streamId: string) => Promise<TorrentStreamStatus>;
+  stopTorrentStream: (streamId: string) => Promise<boolean>;
 
   // Intelligent Auto-Subtitle Engine
   searchSubtitles: (payload: SubtitleSearchPayload) => Promise<SubtitleCandidate[]>;

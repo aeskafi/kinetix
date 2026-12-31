@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import Hls from 'hls.js';
 import {
   X,
   Play,
@@ -66,11 +67,82 @@ export const MediaPreviewModal: React.FC<MediaPreviewModalProps> = ({
   const [activeStream, setActiveStream] = useState<{
     url: string;
     title: string;
-    source: 'direct' | 'debrid';
+    source: 'direct' | 'debrid' | 'p2p';
+    streamId?: string;
   } | null>(null);
+  const [p2pStatus, setP2pStatus] = useState<{
+    streamId: string;
+    url: string;
+    title: string;
+    fileName: string;
+    state: 'metadata' | 'buffering' | 'ready' | 'error';
+    progress: number;
+    downloadSpeed: number;
+    numSeeders: number;
+    error?: string;
+  } | null>(null);
+  const activeP2pIdRef = useRef<string | null>(null);
+  const p2pPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const [resolvingStreamId, setResolvingStreamId] = useState<string | null>(null);
   const [launchingPlayer, setLaunchingPlayer] = useState<string | null>(null);
   const [copiedStream, setCopiedStream] = useState(false);
+  const [selectedSeason, setSelectedSeason] = useState(1);
+  const [selectedEpisode, setSelectedEpisode] = useState(1);
+  const [loadingEpisode, setLoadingEpisode] = useState(false);
+  const streamVideoRef = useRef<HTMLVideoElement | null>(null);
+
+  useEffect(() => {
+    const videoEl = streamVideoRef.current;
+    if (!videoEl || !activeStream) return;
+
+    const isHls = /\.m3u8(\?|$)/i.test(activeStream.url);
+    let hls: Hls | null = null;
+    if (isHls && Hls.isSupported()) {
+      hls = new Hls({ enableWorker: true, lowLatencyMode: false });
+      hls.loadSource(activeStream.url);
+      hls.attachMedia(videoEl);
+      hls.on(Hls.Events.MANIFEST_PARSED, () => {
+        videoEl.muted = false;
+        if (videoEl.volume === 0) videoEl.volume = 1;
+        void videoEl.play().catch(() => {});
+      });
+    } else {
+      videoEl.src = activeStream.url;
+      videoEl.muted = false;
+      if (videoEl.volume === 0) videoEl.volume = 1;
+      void videoEl.play().catch(() => {});
+    }
+
+    return () => {
+      if (hls) {
+        hls.destroy();
+      }
+    };
+  }, [activeStream]);
+
+  const handleLoadEpisode = async (season: number, episode: number) => {
+    if (!item || !item.imdbId.startsWith('tt')) return;
+    setLoadingEpisode(true);
+    try {
+      const rels = await window.kinetix.fetchEpisodeReleases(item.imdbId, season, episode);
+      setQuickReleases(rels);
+      if (rels.length === 0) {
+        onNotify?.(
+          `No releases found for S${String(season).padStart(2, '0')}E${String(episode).padStart(2, '0')}`,
+          'Try another episode number or close preview to search indexers.',
+          'error'
+        );
+      }
+    } catch (err) {
+      onNotify?.(
+        'Could not load episode releases',
+        err instanceof Error ? err.message : 'Network error',
+        'error'
+      );
+    } finally {
+      setLoadingEpisode(false);
+    }
+  };
 
   const preferredPlayer: AnimeExternalPlayer | null = tools?.mpv
     ? 'mpv'
@@ -84,14 +156,43 @@ export const MediaPreviewModal: React.FC<MediaPreviewModalProps> = ({
     void window.kinetix.anime.detectTools().then(setTools);
   }, []);
 
-  const handleStreamRelease = async (rel: MediaRelease) => {
+  const stopActiveP2p = async () => {
+    if (p2pPollRef.current) {
+      clearInterval(p2pPollRef.current);
+      p2pPollRef.current = null;
+    }
+    const id = activeP2pIdRef.current;
+    activeP2pIdRef.current = null;
+    setP2pStatus(null);
+    if (id) {
+      try {
+        await window.kinetix.stopTorrentStream(id);
+      } catch {
+        // ignore
+      }
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      void stopActiveP2p();
+    };
+  }, []);
+
+  const handleStreamRelease = async (rel: MediaRelease, openExternalPlayer?: AnimeExternalPlayer) => {
     if (!item) return;
+    await stopActiveP2p();
+
     if (rel.directUrl) {
+      const streamTitle = `${item.title} — ${rel.quality}`;
       setActiveStream({
         url: rel.directUrl,
-        title: `${item.title} — ${rel.quality}`,
+        title: streamTitle,
         source: 'direct',
       });
+      if (openExternalPlayer) {
+        void handlePlayExternal(rel.directUrl, streamTitle, openExternalPlayer);
+      }
       return;
     }
     if (hasRealDebrid && (rel.magnetUri || rel.torrentUrl)) {
@@ -99,12 +200,16 @@ export const MediaPreviewModal: React.FC<MediaPreviewModalProps> = ({
       try {
         const target = rel.magnetUri || rel.torrentUrl!;
         const resolved = await window.kinetix.resolveRealDebrid(target);
+        const streamTitle = `${item.title} — ${resolved.filename || rel.quality}`;
         setActiveStream({
           url: resolved.directUrl,
-          title: `${item.title} — ${resolved.filename || rel.quality}`,
+          title: streamTitle,
           source: 'debrid',
         });
         onNotify?.('Stream Ready (Real-Debrid)', resolved.filename || rel.title);
+        if (openExternalPlayer) {
+          void handlePlayExternal(resolved.directUrl, streamTitle, openExternalPlayer);
+        }
       } catch (err) {
         onNotify?.(
           'Could Not Resolve Stream',
@@ -114,12 +219,68 @@ export const MediaPreviewModal: React.FC<MediaPreviewModalProps> = ({
       } finally {
         setResolvingStreamId(null);
       }
-    } else {
-      onNotify?.(
-        'Direct Stream Unavailable',
-        'Add a Real-Debrid key in Settings to stream magnet releases instantly, or download via Aria2.',
-        'error'
-      );
+      return;
+    }
+    if (rel.magnetUri || rel.torrentUrl) {
+      setResolvingStreamId(rel.id);
+      try {
+        const target = rel.magnetUri || rel.torrentUrl!;
+        const streamTitle = `${item.title} — ${rel.quality}`;
+        const started = await window.kinetix.startTorrentStream(target, streamTitle);
+        activeP2pIdRef.current = started.streamId;
+        setP2pStatus({
+          streamId: started.streamId,
+          url: started.url,
+          title: streamTitle,
+          fileName: 'Fetching torrent metadata...',
+          state: 'metadata',
+          progress: 0,
+          downloadSpeed: 0,
+          numSeeders: 0,
+        });
+
+        let launched = false;
+        p2pPollRef.current = setInterval(() => {
+          void window.kinetix.getTorrentStreamStatus(started.streamId).then((st) => {
+            if (activeP2pIdRef.current !== started.streamId) return;
+            setP2pStatus({
+              streamId: st.streamId,
+              url: st.url,
+              title: streamTitle,
+              fileName: st.fileName || streamTitle,
+              state: st.state,
+              progress: st.progress,
+              downloadSpeed: st.downloadSpeed,
+              numSeeders: st.numSeeders,
+              error: st.error,
+            });
+            if (st.ready && !launched) {
+              launched = true;
+              setActiveStream({
+                url: st.url,
+                title: `${item.title} — ${st.fileName || rel.quality}`,
+                source: 'p2p',
+                streamId: st.streamId,
+              });
+              if (openExternalPlayer) {
+                void handlePlayExternal(st.url, streamTitle, openExternalPlayer);
+              }
+            }
+            if (st.state === 'error' && p2pPollRef.current) {
+              clearInterval(p2pPollRef.current);
+              p2pPollRef.current = null;
+            }
+          });
+        }, 1000);
+      } catch (err) {
+        onNotify?.(
+          'Could Not Start P2P Stream',
+          err instanceof Error ? err.message : 'Failed to start local torrent stream.',
+          'error'
+        );
+      } finally {
+        setResolvingStreamId(null);
+      }
     }
   };
 
@@ -150,6 +311,7 @@ export const MediaPreviewModal: React.FC<MediaPreviewModalProps> = ({
       setPreview(null);
       setQuickReleases([]);
       setActiveStream(null);
+      void stopActiveP2p();
       return;
     }
 
@@ -157,10 +319,14 @@ export const MediaPreviewModal: React.FC<MediaPreviewModalProps> = ({
     setLoading(true);
     setActiveTrailerIdx(0);
     setActiveStream(null);
+    setSelectedSeason(1);
+    setSelectedEpisode(1);
     setQuickReleases(item.releases || []);
 
     if (initialStreamRelease) {
       void handleStreamRelease(initialStreamRelease);
+    } else {
+      void stopActiveP2p();
     }
 
     void window.kinetix
@@ -231,7 +397,7 @@ export const MediaPreviewModal: React.FC<MediaPreviewModalProps> = ({
   };
 
   const isNativeRtl = containsRtlScript(preview?.nativeTitle || item.nativeTitle);
-  const topReleases = quickReleases.slice(0, 5);
+  const topReleases = quickReleases.slice(0, 12);
 
   return (
     <div
@@ -311,7 +477,7 @@ export const MediaPreviewModal: React.FC<MediaPreviewModalProps> = ({
               <div className="relative w-full h-full bg-black">
                 <video
                   key={activeStream.url}
-                  src={activeStream.url}
+                  ref={streamVideoRef}
                   poster={preview?.backdropUrl || item.backdropUrl || item.posterUrl}
                   controls
                   autoPlay
@@ -328,6 +494,8 @@ export const MediaPreviewModal: React.FC<MediaPreviewModalProps> = ({
                   <span>
                     {activeStream.source === 'debrid'
                       ? 'Real-Debrid Direct Stream'
+                      : activeStream.source === 'p2p'
+                      ? 'Local P2P Stream (aria2c)'
                       : 'Direct Online Stream'}
                   </span>
                 </div>
@@ -379,10 +547,67 @@ export const MediaPreviewModal: React.FC<MediaPreviewModalProps> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={() => setActiveStream(null)}
+                    onClick={() => {
+                      setActiveStream(null);
+                      void stopActiveP2p();
+                    }}
                     className="px-2.5 py-1 rounded-lg bg-black/75 hover:bg-black/95 text-slate-200 border border-white/15 text-[11px] font-medium transition"
                   >
                     Trailer
+                  </button>
+                </div>
+              </div>
+            ) : p2pStatus ? (
+              <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[#090d16] p-6 text-center">
+                <Loader2 className={`w-8 h-8 text-fuchsia-400 ${p2pStatus.state === 'error' ? 'hidden' : 'animate-spin'}`} />
+                <div className="space-y-1 max-w-md">
+                  <div className="text-sm font-semibold text-white">
+                    {p2pStatus.state === 'metadata'
+                      ? 'Connecting to P2P peers & fetching metadata...'
+                      : p2pStatus.state === 'buffering'
+                      ? 'Buffering opening segment for instant playback...'
+                      : p2pStatus.state === 'error'
+                      ? 'P2P Stream Error'
+                      : 'Starting player...'}
+                  </div>
+                  <div className="text-xs text-slate-400 font-mono truncate">
+                    {p2pStatus.error || p2pStatus.fileName}
+                  </div>
+                </div>
+                {p2pStatus.state !== 'error' && (
+                  <div className="w-full max-w-xs space-y-1.5">
+                    <div className="w-full h-1.5 rounded-full bg-[#1a2234] overflow-hidden">
+                      <div
+                        className="h-full bg-fuchsia-500 transition-all duration-300"
+                        style={{ width: `${Math.max(4, Math.min(100, p2pStatus.progress))}%` }}
+                      />
+                    </div>
+                    <div className="flex items-center justify-between text-[11px] font-mono text-slate-400 tabular-nums">
+                      <span>{p2pStatus.numSeeders} seeds</span>
+                      <span>{(p2pStatus.downloadSpeed / (1024 * 1024)).toFixed(2)} MB/s</span>
+                      <span>{p2pStatus.progress.toFixed(1)}%</span>
+                    </div>
+                  </div>
+                )}
+                <div className="flex items-center gap-2 pt-1">
+                  {preferredPlayer && p2pStatus.state !== 'error' && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void handlePlayExternal(p2pStatus.url, p2pStatus.title, preferredPlayer)
+                      }
+                      className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition"
+                    >
+                      <Play className="w-3.5 h-3.5 fill-white" />
+                      <span>Open in {preferredPlayer}</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => void stopActiveP2p()}
+                    className="px-3 py-1.5 rounded-lg bg-[#161e2e] hover:bg-[#1f293d] text-slate-200 border border-[#26344d] text-xs font-medium transition"
+                  >
+                    Cancel
                   </button>
                 </div>
               </div>
@@ -596,22 +821,66 @@ export const MediaPreviewModal: React.FC<MediaPreviewModalProps> = ({
               </div>
             </div>
 
-            {/* Quick-Pick Top Releases Strip */}
+            {/* Quick-Pick Releases & Stream Picker */}
             <div className="p-4 rounded-xl bg-[#0b0f17] border border-[#1f293d] space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5 text-xs font-semibold text-white">
                   <Sparkles className="w-3.5 h-3.5 text-blue-400" />
-                  <span>Ready-to-Download Top Releases</span>
+                  <span>
+                    {item.type === 'series'
+                      ? 'Pick Episode & Stream or Download'
+                      : 'Stream or Download Releases'}
+                  </span>
                 </div>
-                <span className="text-[11px] text-slate-400 font-mono">
-                  {quickReleases.length} available
-                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  {item.type === 'series' && item.imdbId.startsWith('tt') && (
+                    <div className="flex items-center gap-1.5 text-[11px]">
+                      <label className="text-slate-400">S</label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={Math.max(preview?.totalSeasons || item.totalSeasons || 50, 50)}
+                        value={selectedSeason}
+                        onChange={(e) =>
+                          setSelectedSeason(Math.max(1, parseInt(e.target.value, 10) || 1))
+                        }
+                        className="w-12 px-1.5 py-0.5 rounded bg-[#141a28] border border-[#24314a] text-white font-mono text-center"
+                      />
+                      <label className="text-slate-400">E</label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={999}
+                        value={selectedEpisode}
+                        onChange={(e) =>
+                          setSelectedEpisode(Math.max(1, parseInt(e.target.value, 10) || 1))
+                        }
+                        className="w-12 px-1.5 py-0.5 rounded bg-[#141a28] border border-[#24314a] text-white font-mono text-center"
+                      />
+                      <button
+                        type="button"
+                        disabled={loadingEpisode}
+                        onClick={() => void handleLoadEpisode(selectedSeason, selectedEpisode)}
+                        className="px-2 py-0.5 rounded bg-blue-600 hover:bg-blue-500 text-white font-semibold disabled:opacity-60 transition"
+                      >
+                        {loadingEpisode ? 'Loading...' : 'Load'}
+                      </button>
+                    </div>
+                  )}
+                  <span className="text-[11px] text-slate-400 font-mono">
+                    {quickReleases.length} available
+                  </span>
+                </div>
               </div>
 
-              {loadingReleases ? (
+              {loadingReleases || loadingEpisode ? (
                 <div className="py-4 flex items-center justify-center gap-2 text-xs text-slate-400">
                   <Loader2 className="w-4 h-4 animate-spin text-blue-400" />
-                  <span>Discovering highest-seed releases across trackers...</span>
+                  <span>
+                    {loadingEpisode
+                      ? `Loading S${String(selectedSeason).padStart(2, '0')}E${String(selectedEpisode).padStart(2, '0')} releases...`
+                      : 'Discovering highest-seed releases across trackers...'}
+                  </span>
                 </div>
               ) : topReleases.length === 0 ? (
                 <div className="py-3 text-xs text-slate-400">
@@ -619,7 +888,7 @@ export const MediaPreviewModal: React.FC<MediaPreviewModalProps> = ({
                   episodes or indexers.
                 </div>
               ) : (
-                <div className="space-y-2">
+                <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
                   {topReleases.map((rel) => (
                     <div
                       key={rel.id}
@@ -649,7 +918,7 @@ export const MediaPreviewModal: React.FC<MediaPreviewModalProps> = ({
                         <span className="font-mono text-[11px] text-emerald-400 font-semibold tabular-nums">
                           {rel.seeds} seeds
                         </span>
-                        {(rel.directUrl || hasRealDebrid) && (
+                        {(rel.directUrl || rel.magnetUri || rel.torrentUrl) && (
                           <button
                             type="button"
                             disabled={resolvingStreamId === rel.id}
@@ -658,7 +927,9 @@ export const MediaPreviewModal: React.FC<MediaPreviewModalProps> = ({
                             title={
                               rel.directUrl
                                 ? 'Stream online directly in Kinetix or mpv/VLC'
-                                : 'Resolve via Real-Debrid and stream online'
+                                : hasRealDebrid
+                                ? 'Resolve via Real-Debrid and stream online'
+                                : 'Stream via local P2P buffer in Kinetix, mpv, or VLC'
                             }
                           >
                             {resolvingStreamId === rel.id ? (
@@ -667,6 +938,18 @@ export const MediaPreviewModal: React.FC<MediaPreviewModalProps> = ({
                               <MonitorPlay className="w-3.5 h-3.5" />
                             )}
                             <span>Stream</span>
+                          </button>
+                        )}
+                        {(rel.directUrl || rel.magnetUri || rel.torrentUrl) && preferredPlayer && (
+                          <button
+                            type="button"
+                            disabled={resolvingStreamId === rel.id}
+                            onClick={() => void handleStreamRelease(rel, preferredPlayer)}
+                            className="px-2.5 py-1 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/35 text-emerald-300 border border-emerald-500/40 text-[11px] font-semibold inline-flex items-center gap-1 transition"
+                            title={`Play directly in ${preferredPlayer.toUpperCase()}`}
+                          >
+                            <Play className="w-3 h-3 fill-current" />
+                            <span>{preferredPlayer}</span>
                           </button>
                         )}
                         {rel.directUrl ? (

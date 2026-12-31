@@ -57,6 +57,12 @@ const kinetixApi: KinetixElectronAPI = {
     ipcRenderer.invoke('search:probeUrl', url),
   resolveRealDebrid: (magnetOrUrl: string) =>
     ipcRenderer.invoke('debrid:resolve', magnetOrUrl),
+  startTorrentStream: (magnetOrUrl: string, title?: string) =>
+    ipcRenderer.invoke('stream:startTorrent', magnetOrUrl, title),
+  getTorrentStreamStatus: (streamId: string) =>
+    ipcRenderer.invoke('stream:status', streamId),
+  stopTorrentStream: (streamId: string) =>
+    ipcRenderer.invoke('stream:stop', streamId),
 
   // Intelligent Auto-Subtitle Engine
   searchSubtitles: (payload: SubtitleSearchPayload) =>

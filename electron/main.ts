@@ -33,6 +33,7 @@ import type {
 import { appStore } from './services/store/appStore';
 import { repositoryService } from './services/repository/repositoryService';
 import { aria2Controller } from './services/aria2/aria2RpcClient';
+import { torrentStreamServer } from './services/stream/torrentStreamServer';
 import { searchService } from './services/search/searchService';
 import { animeService } from './services/anime/animeService';
 import { subtitleService } from './services/subtitles/subtitleService';
@@ -229,6 +230,15 @@ function registerIpcHandlers(): void {
   handleUnlocked('search:probeUrl', (url: string) => searchService.probeUrl(url));
   handleUnlocked('debrid:resolve', (magnetOrUrl: string) =>
     realDebridResolver.resolveMagnetOrLink(magnetOrUrl)
+  );
+  handleUnlocked('stream:startTorrent', (magnetOrUrl: string, title?: string) =>
+    torrentStreamServer.startStream(magnetOrUrl, title)
+  );
+  handleUnlocked('stream:status', (streamId: string) =>
+    torrentStreamServer.getStreamStatus(streamId)
+  );
+  handleUnlocked('stream:stop', (streamId: string) =>
+    torrentStreamServer.stopStream(streamId)
   );
 
   // 3. Dynamic Repository Manager (Trackers, Providers, Catalogs, Import/Export)
@@ -471,6 +481,7 @@ app.on('before-quit', async (event) => {
     event.preventDefault();
     isQuitting = true;
     securityService?.stopTimers();
+    torrentStreamServer.stopAll();
     await aria2Controller.shutdown();
     securityService?.flushVaultOnClose();
     app.quit();

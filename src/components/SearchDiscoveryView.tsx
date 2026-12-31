@@ -1169,7 +1169,7 @@ export const SearchDiscoveryView: React.FC<SearchDiscoveryViewProps> = ({
                                       </button>
                                     )}
 
-                                    {(rel.directUrl || settings.realDebridApiKey) && (
+                                    {(rel.directUrl || rel.magnetUri || rel.torrentUrl) && (
                                       <button
                                         type="button"
                                         onClick={() => onPreviewMedia(item, rel)}
@@ -1177,7 +1177,9 @@ export const SearchDiscoveryView: React.FC<SearchDiscoveryViewProps> = ({
                                         title={
                                           rel.directUrl
                                             ? 'Stream online in Kinetix player or mpv/VLC'
-                                            : 'Resolve via Real-Debrid & stream online'
+                                            : settings.realDebridApiKey
+                                            ? 'Resolve via Real-Debrid & stream online'
+                                            : 'Stream via local P2P buffer in Kinetix, mpv, or VLC'
                                         }
                                       >
                                         <PlayCircle className="w-3.5 h-3.5" />

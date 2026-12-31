@@ -1174,9 +1174,92 @@ export function createMobileKinetixApi(): KinetixElectronAPI {
       isMagnet: url.startsWith('magnet:'),
       isTorrent: /\.torrent(\?|$)/i.test(url),
     }),
-    resolveRealDebrid: async () => {
-      throw new Error('Configure Real-Debrid on desktop or use direct HTTP links on mobile.');
+    resolveRealDebrid: async (magnetOrUrl: string) => {
+      const settings = await readJson<AppSettings>(SETTINGS_KEY, DEFAULT_SETTINGS);
+      const apiKey = (settings.realDebridApiKey || '').trim();
+      if (!apiKey) {
+        throw new Error(
+          'Real-Debrid API key is not configured. Open Settings -> Pro Integrations to add your key.'
+        );
+      }
+
+      const baseUrl = 'https://api.real-debrid.com/rest/1.0';
+      const rdPostForm = async <T>(path: string, form: Record<string, string>): Promise<T> => {
+        const body = new URLSearchParams(form).toString();
+        const url = `${baseUrl}${path}`;
+        const headers = {
+          Authorization: `Bearer ${apiKey}`,
+          'Content-Type': 'application/x-www-form-urlencoded',
+          Accept: 'application/json',
+        };
+        if (Capacitor.isNativePlatform()) {
+          const res = await CapacitorHttp.post({ url, headers, data: body });
+          if (res.status >= 400) {
+            throw new Error(`Real-Debrid request failed (${res.status})`);
+          }
+          return (typeof res.data === 'string' ? JSON.parse(res.data) : res.data) as T;
+        }
+        const res = await fetch(url, { method: 'POST', headers, body });
+        if (!res.ok) {
+          throw new Error(`Real-Debrid request failed (${res.status})`);
+        }
+        return (await res.json()) as T;
+      };
+
+      const unrestrict = async (link: string) => {
+        const data = await rdPostForm<{
+          download: string;
+          filename?: string;
+          filesize?: number;
+        }>('/unrestrict/link', { link });
+        return {
+          directUrl: data.download,
+          filename: data.filename || 'debrid-video.mp4',
+          sizeBytes: Number(data.filesize) || 0,
+        };
+      };
+
+      if (magnetOrUrl.startsWith('magnet:?')) {
+        const added = await rdPostForm<{ id: string }>('/torrents/addMagnet', {
+          magnet: magnetOrUrl,
+        });
+        await rdPostForm<unknown>(`/torrents/selectFiles/${added.id}`, {
+          files: 'all',
+        });
+        const info = await httpGetJson<{ links?: string[] }>(
+          `${baseUrl}/torrents/info/${added.id}`,
+          { Authorization: `Bearer ${apiKey}` }
+        );
+        const firstLink = info.links?.[0];
+        if (!firstLink) {
+          throw new Error(
+            'Real-Debrid is caching this torrent on remote servers. Please retry once cached.'
+          );
+        }
+        return unrestrict(firstLink);
+      }
+
+      return unrestrict(magnetOrUrl);
     },
+    startTorrentStream: async () => {
+      throw new Error(
+        'Local P2P instant streaming is currently available on Desktop. On mobile, configure Real-Debrid or use direct HTTP links.'
+      );
+    },
+    getTorrentStreamStatus: async (streamId: string) => ({
+      streamId,
+      ready: false,
+      state: 'error' as const,
+      fileName: '',
+      totalLength: 0,
+      completedLength: 0,
+      progress: 0,
+      downloadSpeed: 0,
+      numSeeders: 0,
+      url: '',
+      error: 'Local P2P instant streaming is currently available on Desktop.',
+    }),
+    stopTorrentStream: async () => false,
 
     searchSubtitles: async () => [],
     downloadSubtitle: async (): Promise<SavedSubtitleInfo> => {
