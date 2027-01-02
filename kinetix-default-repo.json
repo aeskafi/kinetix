@@ -1,11 +1,11 @@
 {
   "schema": "kinetix-repository-v1",
   "name": "Kinetix Official Default Repository",
-  "description": "Complete default Kinetix repository containing public BitTorrent trackers, live search/metadata provider endpoints (Cinemeta, Torrentio, YTS, EZTV, Archive.org, OpenSubtitles v3), curated Global, Iranian, World & Open-Source/FOSS catalogs, trailer IDs, and Persian bilingual aliases.",
-  "version": "1.0.0",
+  "description": "Updated default Kinetix repository containing live verified public BitTorrent trackers (ngosang + XIU2), Cinemeta, Torrentio, Comet, MediaFusion, AIOStreams, YTS failover mirrors, Internet Archive, OpenSubtitles v3, curated catalogs, trailer IDs, and Persian bilingual aliases. Optimized for P2P, Real-Debrid, and mpv/VLC streaming.",
+  "version": "1.1.0",
   "author": "Arham Eskafi (arham.dev)",
   "homepage": "https://github.com/aeskafi/kinetix",
-  "updatedAt": "2026-12-17T07:42:03.826Z",
+  "updatedAt": "2027-01-02T08:20:00.000Z",
   "trackerSubscriptions": [
     {
       "id": "sub-kinetix-default-trackers",
@@ -15,8 +15,26 @@
     },
     {
       "id": "sub-ngosang-best",
-      "name": "ngosang/trackerslist (Best 20 Trackers)",
+      "name": "ngosang/trackerslist (Best 20 Live Trackers)",
       "url": "https://raw.githubusercontent.com/ngosang/trackerslist/master/trackers_best.txt",
+      "enabled": true
+    },
+    {
+      "id": "sub-xiu2-best",
+      "name": "XIU2/TrackersListCollection (Daily Best)",
+      "url": "https://raw.githubusercontent.com/XIU2/TrackersListCollection/master/best.txt",
+      "enabled": true
+    },
+    {
+      "id": "sub-ngosang-best-ip",
+      "name": "ngosang/trackerslist (IP-only for DNS-blocked regions)",
+      "url": "https://raw.githubusercontent.com/ngosang/trackerslist/master/trackers_best_ip.txt",
+      "enabled": false
+    },
+    {
+      "id": "sub-xiu2-cdn",
+      "name": "XIU2/TrackersListCollection (Cloudflare CDN Mirror)",
+      "url": "https://cf.trackerslist.com/best.txt",
       "enabled": false
     }
   ],
@@ -24,142 +42,162 @@
     {
       "url": "udp://tracker.opentrackr.org:1337/announce",
       "enabled": true,
-      "source": "Kinetix Default"
-    },
-    {
-      "url": "udp://open.demonii.com:1337/announce",
-      "enabled": true,
-      "source": "Kinetix Default"
+      "source": "Kinetix Default (Verified 2027-01)"
     },
     {
       "url": "udp://open.stealth.si:80/announce",
       "enabled": true,
-      "source": "Kinetix Default"
+      "source": "Kinetix Default (Verified 2027-01)"
+    },
+    {
+      "url": "udp://open.demonii.com:1337/announce",
+      "enabled": true,
+      "source": "Kinetix Default (Verified 2027-01)"
+    },
+    {
+      "url": "udp://open.tracker.cl:1337/announce",
+      "enabled": true,
+      "source": "Kinetix Default (Verified 2027-01)"
     },
     {
       "url": "udp://exodus.desync.com:6969/announce",
       "enabled": true,
-      "source": "Kinetix Default"
+      "source": "Kinetix Default (Verified 2027-01)"
     },
     {
-      "url": "udp://tracker.torrent.eu.org:451/announce",
+      "url": "udp://tracker.qu.ax:6969/announce",
       "enabled": true,
-      "source": "Kinetix Default"
-    },
-    {
-      "url": "udp://tracker.openbittorrent.com:6969/announce",
-      "enabled": true,
-      "source": "Kinetix Default"
-    },
-    {
-      "url": "udp://explodie.org:6969/announce",
-      "enabled": true,
-      "source": "Kinetix Default"
-    },
-    {
-      "url": "udp://tracker.moeking.me:6969/announce",
-      "enabled": true,
-      "source": "Kinetix Default"
-    },
-    {
-      "url": "udp://uploads.gamecoast.net:6969/announce",
-      "enabled": true,
-      "source": "Kinetix Default"
-    },
-    {
-      "url": "udp://tracker1.bt.moack.co.kr:80/announce",
-      "enabled": true,
-      "source": "Kinetix Default"
+      "source": "Kinetix Default (Verified 2027-01)"
     },
     {
       "url": "udp://tracker.theoks.net:6969/announce",
       "enabled": true,
-      "source": "Kinetix Default"
+      "source": "Kinetix Default (Verified 2027-01)"
     },
     {
       "url": "udp://tracker-udp.gbitt.info:80/announce",
       "enabled": true,
-      "source": "Kinetix Default"
-    },
-    {
-      "url": "udp://tracker.tiny-vps.com:6969/announce",
-      "enabled": true,
-      "source": "Kinetix Default"
-    },
-    {
-      "url": "udp://retracker01-msk-virt.corbina.net:80/announce",
-      "enabled": true,
-      "source": "Kinetix Default"
-    },
-    {
-      "url": "udp://opentracker.io:6969/announce",
-      "enabled": true,
-      "source": "Kinetix Default"
-    },
-    {
-      "url": "udp://bt1.archive.org:6969/announce",
-      "enabled": true,
-      "source": "Kinetix Default"
-    },
-    {
-      "url": "udp://bt2.archive.org:6969/announce",
-      "enabled": true,
-      "source": "Kinetix Default"
-    },
-    {
-      "url": "udp://tracker.dler.org:6969/announce",
-      "enabled": true,
-      "source": "Kinetix Default"
+      "source": "Kinetix Default (Verified 2027-01)"
     },
     {
       "url": "udp://tracker.bittor.pw:1337/announce",
       "enabled": true,
-      "source": "Kinetix Default"
+      "source": "Kinetix Default (Verified 2027-01)"
+    },
+    {
+      "url": "udp://tracker.torrent.eu.org:451/announce",
+      "enabled": true,
+      "source": "Kinetix Default (Verified 2027-01)"
+    },
+    {
+      "url": "udp://tracker.dler.org:6969/announce",
+      "enabled": true,
+      "source": "Kinetix Default (Verified 2027-01)"
+    },
+    {
+      "url": "udp://tracker2.dler.org:80/announce",
+      "enabled": true,
+      "source": "Kinetix Default (Verified 2027-01)"
+    },
+    {
+      "url": "udp://tracker.startwork.cv:1337/announce",
+      "enabled": true,
+      "source": "Kinetix Default (Verified 2027-01)"
+    },
+    {
+      "url": "udp://tracker.corpscorp.online:80/announce",
+      "enabled": true,
+      "source": "Kinetix Default (Verified 2027-01)"
+    },
+    {
+      "url": "udp://explodie.org:6969/announce",
+      "enabled": true,
+      "source": "Kinetix Default (Verified 2027-01)"
+    },
+    {
+      "url": "udp://tracker.t-rb.org:6969/announce",
+      "enabled": true,
+      "source": "Kinetix Default (Verified 2027-01)"
+    },
+    {
+      "url": "udp://tracker.ixuexi.click:6969/announce",
+      "enabled": true,
+      "source": "Kinetix Default (Verified 2027-01)"
+    },
+    {
+      "url": "udp://tracker.edkj.club:6969/announce",
+      "enabled": true,
+      "source": "Kinetix Default (Verified 2027-01)"
     },
     {
       "url": "udp://p4p.arenabg.com:1337/announce",
       "enabled": true,
-      "source": "Kinetix Default"
+      "source": "Kinetix Default (Verified 2027-01)"
     },
     {
-      "url": "udp://movies.zsw.ca:6969/announce",
+      "url": "udp://tracker.ducks.party:1984/announce",
       "enabled": true,
-      "source": "Kinetix Default"
+      "source": "Kinetix Default (Verified 2027-01)"
     },
     {
-      "url": "udp://tracker.filemail.com:6969/announce",
+      "url": "udp://tracker.ilibr.org:6969/announce",
       "enabled": true,
-      "source": "Kinetix Default"
+      "source": "Kinetix Default (Verified 2027-01)"
     },
     {
-      "url": "udp://ipv4.tracker.harry.lu:80/announce",
+      "url": "udp://opentor.org:2710/announce",
       "enabled": true,
-      "source": "Kinetix Default"
+      "source": "Kinetix Default (Verified 2027-01)"
     },
     {
-      "url": "http://tracker.opentrackr.org:1337/announce",
+      "url": "udp://bittorrent-tracker.e-n-c-r-y-p-t.net:1337/announce",
       "enabled": true,
-      "source": "Kinetix Default"
+      "source": "Kinetix Default (Verified 2027-01)"
     },
     {
-      "url": "http://tracker.openbittorrent.com:80/announce",
+      "url": "http://tracker.dler.com:6969/announce",
       "enabled": true,
-      "source": "Kinetix Default"
+      "source": "Kinetix Default (Verified 2027-01)"
     },
     {
       "url": "http://bt1.archive.org:6969/announce",
       "enabled": true,
-      "source": "Kinetix Default"
+      "source": "Kinetix Default (Verified 2027-01)"
     },
     {
-      "url": "https://tracker.tamersunion.org:443/announce",
+      "url": "http://bt2.archive.org:6969/announce",
       "enabled": true,
-      "source": "Kinetix Default"
+      "source": "Kinetix Default (Verified 2027-01)"
     },
     {
-      "url": "https://tracker.gbitt.info:443/announce",
+      "url": "http://nyaa.tracker.wf:7777/announce",
       "enabled": true,
-      "source": "Kinetix Default"
+      "source": "Kinetix Default (Verified 2027-01)"
+    },
+    {
+      "url": "http://tracker.renfei.net:8080/announce",
+      "enabled": true,
+      "source": "Kinetix Default (Verified 2027-01)"
+    },
+    {
+      "url": "https://tracker.aburaya.live:443/announce",
+      "enabled": true,
+      "source": "Kinetix Default (Verified 2027-01)"
+    },
+    {
+      "url": "https://track3r.site:443/announce",
+      "enabled": true,
+      "source": "Kinetix Default (Verified 2027-01)"
+    },
+    {
+      "url": "https://1.tracker.eu.org:443/announce",
+      "enabled": true,
+      "source": "Kinetix Default (Verified 2027-01)"
+    },
+    {
+      "url": "https://tracker.kuroy.me:443/announce",
+      "enabled": true,
+      "source": "Kinetix Default (Verified 2027-01)"
     }
   ],
   "providers": [
@@ -177,7 +215,31 @@
       "kind": "torrentio",
       "baseUrl": "https://torrentio.strem.fun",
       "enabled": true,
-      "description": "Aggregates high-seed 4K/1080p/720p movie & TV episode magnet releases"
+      "description": "Primary 4K/1080p/720p movie & TV episode magnet/stream indexer for P2P, Debrid & mpv/VLC"
+    },
+    {
+      "id": "prov-comet",
+      "name": "Comet Fast Torrent/Debrid Addon (ElfHosted)",
+      "kind": "custom",
+      "baseUrl": "https://comet.elfhosted.com",
+      "enabled": true,
+      "description": "Fast redundancy Stremio/mpv stream scraper complementing Torrentio for Debrid & P2P playback"
+    },
+    {
+      "id": "prov-mediafusion",
+      "name": "MediaFusion International & Live Streams (ElfHosted)",
+      "kind": "custom",
+      "baseUrl": "https://mediafusion.elfhosted.com",
+      "enabled": true,
+      "description": "International/regional catalogs, VOD & streaming addon compatible with mpv/VLC workflows"
+    },
+    {
+      "id": "prov-aiostreams",
+      "name": "AIOStreams Meta-Aggregator (ElfHosted)",
+      "kind": "custom",
+      "baseUrl": "https://aiostreams.elfhosted.com",
+      "enabled": true,
+      "description": "Combines & deduplicates Torrentio, Comet, and MediaFusion streams into one clean endpoint"
     },
     {
       "id": "prov-yts-mx",
@@ -196,12 +258,20 @@
       "description": "Automatic failover mirror for YTS movie catalog"
     },
     {
+      "id": "prov-yts-bz",
+      "name": "YTS.bz Secondary Mirror API",
+      "kind": "yts",
+      "baseUrl": "https://yts.bz/api/v2/list_movies.json",
+      "enabled": true,
+      "description": "Additional failover mirror for YTS movie catalog"
+    },
+    {
       "id": "prov-eztv",
-      "name": "EZTV Official TV Series API",
+      "name": "EZTV Official TV Series API (Disabled — Security Warning)",
       "kind": "eztv",
       "baseUrl": "https://eztvx.to/api/get-torrents",
-      "enabled": true,
-      "description": "High-seed TV series episode index by IMDb ID"
+      "enabled": false,
+      "description": "Disabled by default due to reported malicious .zip/.exe compromise in EZTV indices. Re-enable only at your own risk."
     },
     {
       "id": "prov-archive-org",
@@ -209,7 +279,7 @@
       "kind": "archive",
       "baseUrl": "https://archive.org",
       "enabled": true,
-      "description": "Open-source movies, documentaries, public domain cinema & direct 16-split HTTPS streams"
+      "description": "Open-source movies, documentaries, public domain cinema & direct 16-split HTTPS streams for in-app/mpv/VLC"
     },
     {
       "id": "prov-opensubtitles-v3",
@@ -217,7 +287,7 @@
       "kind": "subtitles_v3",
       "baseUrl": "https://opensubtitles-v3.strem.io/subtitles",
       "enabled": true,
-      "description": "Zero-config multi-language (FA/EN/AR/TR) subtitle lookup by IMDb ID"
+      "description": "Zero-config multi-language (FA/EN/AR/TR) subtitle lookup by IMDb ID for downloaded & streamed media"
     }
   ],
   "catalogPacks": [
