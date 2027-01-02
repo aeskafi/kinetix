@@ -143,8 +143,14 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({ update, onClose }) => 
   };
 
   return (
-    <div className="fixed inset-0 z-[70] bg-black/75 backdrop-blur-sm flex items-end md:items-center justify-center p-0 md:p-4 kinetix-backdrop-enter">
-      <div className="w-full max-w-md bg-[#111621] border-t md:border border-[#222b3d] rounded-t-2xl md:rounded-2xl shadow-2xl overflow-hidden kinetix-sheet-enter pb-[env(safe-area-inset-bottom)]">
+    <div
+      onClick={onClose}
+      className="fixed inset-0 z-[70] bg-black/75 backdrop-blur-sm flex items-end md:items-center justify-center p-0 md:p-4 kinetix-backdrop-enter"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-md bg-[#111621] border-t md:border border-[#222b3d] rounded-t-2xl md:rounded-2xl shadow-2xl overflow-hidden kinetix-sheet-enter pb-[env(safe-area-inset-bottom)]"
+      >
         {/* Header */}
         <div className="px-5 pt-5 pb-4 border-b border-[#222b3d] flex items-start justify-between gap-3 bg-[#0d111a]">
           <div className="flex items-center gap-3">

@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { APP_VERSION } from '../utils/version';
 import {
   X,
   Star,
@@ -46,6 +47,15 @@ export const AboutFeedbackModal: React.FC<AboutFeedbackModalProps> = ({
   const [copiedEmail, setCopiedEmail] = useState(false);
   const [copiedFeedback, setCopiedFeedback] = useState(false);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   const activeStars = hoverRating ?? rating;
@@ -60,7 +70,7 @@ export const AboutFeedbackModal: React.FC<AboutFeedbackModalProps> = ({
     return [
       `Hi Arham,`,
       ``,
-      `Here is my rating & feedback for Kinetix v1.6.5:`,
+      `Here is my rating & feedback for Kinetix v${APP_VERSION}:`,
       ratingLine,
       `${bullet} Category: ${category}`,
       senderName.trim() ? `${bullet} From: ${senderName.trim()}` : null,
@@ -87,7 +97,7 @@ export const AboutFeedbackModal: React.FC<AboutFeedbackModalProps> = ({
   };
 
   const handleCopyFullFeedback = () => {
-    const subject = `[Kinetix v1.6.5] ${starSymbols} (${rating}/5) - ${category}`;
+    const subject = `[Kinetix v${APP_VERSION}] ${starSymbols} (${rating}/5) - ${category}`;
     const fullText = `To: me@arham.dev\nSubject: ${subject}\n\n${buildFormattedBody()}`;
     void navigator.clipboard.writeText(fullText);
     setCopiedFeedback(true);
@@ -100,7 +110,7 @@ export const AboutFeedbackModal: React.FC<AboutFeedbackModalProps> = ({
 
   const handleSendViaEmailClient = async (e: React.FormEvent) => {
     e.preventDefault();
-    const subjectText = `[Kinetix v1.6.5] ${rating}/5 - ${category}`;
+    const subjectText = `[Kinetix v${APP_VERSION}] ${rating}/5 - ${category}`;
     const bodyText = buildFormattedBody(true);
     const mailtoUrl = `mailto:me@arham.dev?subject=${encodeURIComponent(
       subjectText
@@ -124,29 +134,39 @@ export const AboutFeedbackModal: React.FC<AboutFeedbackModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="w-full max-w-xl bg-[#111621] border border-[#222b3d] rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+    <div
+      onClick={onClose}
+      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 kinetix-backdrop-enter"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-xl bg-[#111621] border-t sm:border border-[#222b3d] rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh] kinetix-sheet-enter pb-[env(safe-area-inset-bottom)]"
+      >
         {/* Header */}
-        <div className="px-5 py-4 border-b border-[#222b3d] flex items-center justify-between bg-[#0d111a]">
-          <div className="flex items-center gap-2.5">
+        <div className="px-5 py-4 border-b border-[#1f293d] flex items-center justify-between gap-3 bg-[#0d111a] shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
             <img
               src="./icon.png"
               alt="Kinetix"
-              className="w-7 h-7 rounded-lg shadow-sm"
+              className="w-9 h-9 rounded-xl shadow-md shadow-blue-950/40 shrink-0"
             />
-            <div>
-              <h2 className="text-sm font-bold text-white flex items-center gap-2">
-                About Kinetix & Rate Experience
-                <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-blue-500/15 text-blue-300 border border-blue-500/30">
-                  v1.6.5
+            <div className="min-w-0">
+              <h2 className="font-display text-sm sm:text-base font-bold text-white flex items-center gap-2 flex-wrap">
+                <span>About Kinetix</span>
+                <span className="px-2 py-0.5 rounded-md text-[10px] font-mono bg-blue-500/15 text-blue-300 border border-blue-500/30">
+                  v{APP_VERSION}
                 </span>
               </h2>
+              <p className="text-[11px] text-slate-400 truncate">
+                Creator info, ratings &amp; direct feedback
+              </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-[#161c2a]"
+            aria-label="Close About dialog"
+            className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-[#1a2234] transition shrink-0"
           >
             <X className="w-4 h-4" />
           </button>

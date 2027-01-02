@@ -130,7 +130,8 @@ export const App: React.FC = () => {
   const [settingsInitialTab, setSettingsInitialTab] = useState<'general' | 'security'>('general');
   const [isAboutModalOpen, setIsAboutModalOpen] = useState(false);
   const [availableUpdate, setAvailableUpdate] = useState<UpdateInfo | null>(null);
-  const [splashDone, setSplashDone] = useState(false);
+  const [splashMinDone, setSplashMinDone] = useState(false);
+  const [splashPhase, setSplashPhase] = useState<'intro' | 'exiting' | 'done'>('intro');
   const [subPreview, setSubPreview] = useState<{
     imdbId: string;
     releaseTitle: string;
@@ -519,11 +520,19 @@ export const App: React.FC = () => {
     );
   };
 
-  // Keep branded splash screen visible briefly so the version badge is clearly readable
+  // Keep branded splash screen visible briefly so the real logo & version badge shine
   useEffect(() => {
-    const splashTimer = window.setTimeout(() => setSplashDone(true), 1100);
+    const splashTimer = window.setTimeout(() => setSplashMinDone(true), 950);
     return () => window.clearTimeout(splashTimer);
   }, []);
+
+  // Trigger Twitter-style zoom-out reveal once engine & intro timer are both ready
+  useEffect(() => {
+    if (!securityReady || !splashMinDone || splashPhase !== 'intro') return;
+    setSplashPhase('exiting');
+    const exitTimer = window.setTimeout(() => setSplashPhase('done'), 640);
+    return () => window.clearTimeout(exitTimer);
+  }, [securityReady, splashMinDone, splashPhase]);
 
   // Silent background check for newer GitHub releases after app launch
   useEffect(() => {
@@ -535,36 +544,67 @@ export const App: React.FC = () => {
     return () => window.clearTimeout(timer);
   }, []);
 
-  if (!securityReady || !splashDone) {
-    return (
-      <div className="h-screen w-screen bg-[#090c12] flex flex-col items-center justify-center relative overflow-hidden">
-        <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center shadow-2xl shadow-blue-900/40 animate-pulse mb-4">
-          <svg
-            viewBox="0 0 24 24"
-            className="w-8 h-8 text-white"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
-          </svg>
+  const splashOverlay =
+    splashPhase !== 'done' ? (
+      <div
+        aria-hidden={splashPhase === 'exiting'}
+        className={`fixed inset-0 z-[120] bg-[#090c12] flex flex-col items-center justify-center overflow-hidden ${
+          splashPhase === 'exiting' ? 'kx-splash-backdrop-exit pointer-events-none' : ''
+        }`}
+      >
+        {/* Ambient Radial Glow */}
+        <div
+          className={`pointer-events-none absolute w-[26rem] h-[26rem] rounded-full bg-gradient-to-br from-blue-600/20 via-indigo-600/15 to-cyan-500/10 blur-3xl ${
+            splashPhase === 'exiting' ? 'kx-splash-meta-exit' : ''
+          }`}
+        />
+
+        {/* Real Kinetix Icon with Breathe -> Anticipation -> Huge Zoom-Vanish */}
+        <div
+          className={`relative z-10 w-24 h-24 rounded-3xl overflow-hidden shadow-2xl shadow-blue-950/60 ring-1 ring-white/15 mb-5 ${
+            splashPhase === 'exiting' ? 'kx-splash-icon-exit' : 'kx-splash-icon-intro'
+          }`}
+        >
+          <img
+            src="./icon.png"
+            alt="Kinetix"
+            className="w-full h-full object-cover"
+          />
         </div>
-        <h1 className="font-display text-xl font-bold tracking-tight text-white">
-          Kinetix
-        </h1>
-        <p className="text-[11px] text-slate-400 mt-1">
-          Initializing media engine...
-        </p>
-        <div className="absolute bottom-[max(1.5rem,env(safe-area-inset-bottom))] flex items-center gap-2 px-3 py-1 rounded-full bg-[#101520] border border-[#1f293d]">
-          <span className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-pulse" />
-          <span className="text-[11px] font-medium text-slate-300 tabular-nums">
+
+        {/* Title, Subtitle & Shimmer Progress Bar */}
+        <div
+          className={`relative z-10 flex flex-col items-center ${
+            splashPhase === 'exiting' ? 'kx-splash-meta-exit' : ''
+          }`}
+        >
+          <h1 className="font-display text-2xl font-extrabold tracking-tight text-white">
+            Kinetix
+          </h1>
+          <p className="text-xs text-slate-400 mt-1">
+            Initializing media engine...
+          </p>
+          <div className="mt-4 w-36 h-1 rounded-full bg-[#151c2c] overflow-hidden border border-white/5">
+            <div className="h-full w-1/2 rounded-full bg-gradient-to-r from-blue-500 via-indigo-400 to-cyan-400 kx-splash-shimmer" />
+          </div>
+        </div>
+
+        {/* Version Pill */}
+        <div
+          className={`absolute bottom-[max(1.75rem,env(safe-area-inset-bottom))] z-10 flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#101520]/90 backdrop-blur-md border border-[#1f293d] shadow-lg ${
+            splashPhase === 'exiting' ? 'kx-splash-meta-exit' : ''
+          }`}
+        >
+          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse shadow-[0_0_6px_#34d399]" />
+          <span className="text-[11px] font-mono font-semibold text-slate-200 tabular-nums">
             v{APP_VERSION}
           </span>
         </div>
       </div>
-    );
+    ) : null;
+
+  if (!securityReady) {
+    return splashOverlay;
   }
 
   if (securityStatus?.locked) {
@@ -577,12 +617,14 @@ export const App: React.FC = () => {
             setRepoVersion((v) => v + 1);
           }}
         />
+        {splashOverlay}
       </I18nProvider>
     );
   }
 
   return (
     <I18nProvider lang={activeLanguage}>
+      {splashOverlay}
       <div className="h-[100dvh] w-screen flex flex-col bg-[#090c12] text-slate-100 overflow-hidden pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
         {/* IDM Top Action Toolbar */}
         <TopToolbar

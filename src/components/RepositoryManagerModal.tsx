@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   X,
   Database,
@@ -70,12 +70,24 @@ export const RepositoryManagerModal: React.FC<RepositoryManagerModalProps> = ({
     setBundle(data);
   }, []);
 
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
   useEffect(() => {
     if (isOpen) {
       setStatusMsg(null);
       void loadRepo();
     }
   }, [isOpen, loadRepo]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onCloseRef.current();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -220,20 +232,21 @@ export const RepositoryManagerModal: React.FC<RepositoryManagerModalProps> = ({
         className="w-full max-w-4xl h-full md:h-auto md:max-h-[88vh] bg-[#111621] md:border border-[#222b3d] rounded-none md:rounded-2xl shadow-2xl overflow-hidden flex flex-col kinetix-sheet-enter"
       >
         {/* Header */}
-        <div className="px-4 md:px-5 pt-[max(0.85rem,env(safe-area-inset-top))] pb-3.5 border-b border-[#222b3d] bg-[#0d111a] flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-blue-600/20 border border-blue-500/40 flex items-center justify-center">
-              <Database className="w-4 h-4 text-blue-400" />
+        <div className="px-4 md:px-5 pt-[max(0.85rem,env(safe-area-inset-top))] pb-3.5 border-b border-[#1f293d] bg-[#0d111a] flex items-center justify-between gap-3 shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-cyan-500 to-blue-600 border border-cyan-400/25 flex items-center justify-center shadow-md shadow-blue-950/40 shrink-0">
+              <Database className="w-4 h-4 text-white" />
             </div>
-            <div>
-              <h2 className="font-display text-sm font-bold text-white">{t('repo.title')}</h2>
-              <p className="text-[11px] text-slate-400">{t('repo.subtitle')}</p>
+            <div className="min-w-0">
+              <h2 className="font-display text-sm sm:text-base font-bold text-white truncate">{t('repo.title')}</h2>
+              <p className="text-[11px] text-slate-400 truncate">{t('repo.subtitle')}</p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-[#161c2a]"
+            aria-label="Close Repository Manager"
+            className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-[#1a2234] transition shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
@@ -266,7 +279,7 @@ export const RepositoryManagerModal: React.FC<RepositoryManagerModalProps> = ({
                 key={item.id}
                 type="button"
                 onClick={() => setTab(item.id)}
-                className={`px-3 py-1.5 rounded-lg font-medium inline-flex items-center gap-1.5 transition ${
+                className={`px-3 py-1.5 rounded-lg font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition ${
                   tab === item.id
                     ? 'bg-blue-600/25 text-blue-300 border border-blue-500/45'
                     : 'text-slate-400 hover:text-slate-200 border border-transparent'

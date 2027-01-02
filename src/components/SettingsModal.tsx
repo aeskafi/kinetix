@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   X,
   Settings,
@@ -40,12 +40,28 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [form, setForm] = useState<AppSettings>({ ...settings });
   const [saving, setSaving] = useState(false);
 
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const wasOpenRef = useRef(false);
+
+  // Reset form & tab ONLY when the modal transitions from closed -> open
   useEffect(() => {
-    if (isOpen) {
+    if (isOpen && !wasOpenRef.current) {
       setForm({ ...settings });
       setActiveTab(initialTab);
     }
-  }, [isOpen, settings, initialTab]);
+    wasOpenRef.current = isOpen;
+  }, [isOpen, initialTab, settings]);
+
+  // Separate Escape-key listener so parent re-renders never reset the active tab
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onCloseRef.current();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -72,49 +88,56 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-0 md:p-4 kinetix-backdrop-enter">
+    <div
+      onClick={onClose}
+      className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-0 md:p-4 kinetix-backdrop-enter"
+    >
       <form
+        onClick={(e) => e.stopPropagation()}
         onSubmit={handleSave}
         className="w-full max-w-2xl h-full md:h-auto md:max-h-[88vh] bg-[#111621] md:border border-[#222b3d] rounded-none md:rounded-2xl shadow-2xl overflow-hidden flex flex-col kinetix-sheet-enter"
       >
-        <div className="px-4 md:px-5 pt-[max(0.85rem,env(safe-area-inset-top))] pb-3.5 border-b border-[#222b3d] flex flex-wrap items-center justify-between gap-2 bg-[#0d111a]">
-          <div className="flex items-center gap-2">
-            <Settings className="w-4 h-4 text-blue-400" />
-            <h2 className="font-display text-sm font-bold text-white">
+        <div className="px-4 md:px-5 pt-[max(0.85rem,env(safe-area-inset-top))] pb-3.5 border-b border-[#1f293d] flex flex-wrap items-center justify-between gap-2.5 bg-[#0d111a] shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 border border-blue-400/25 flex items-center justify-center shadow-md shadow-blue-950/40 shrink-0">
+              <Settings className="w-4 h-4 text-white" />
+            </div>
+            <h2 className="font-display text-sm sm:text-base font-bold text-white truncate">
               {t('settings.title')}
             </h2>
           </div>
           <div className="flex items-center gap-2">
-            <div className="flex items-center bg-[#090c12] p-0.5 rounded-lg border border-[#222b3d] text-xs">
+            <div className="flex items-center bg-[#090c12] p-0.5 rounded-xl border border-[#1f293d] text-xs">
               <button
                 type="button"
                 onClick={() => setActiveTab('general')}
-                className={`px-3 py-1 rounded-md font-medium inline-flex items-center gap-1.5 transition ${
+                className={`px-3 py-1.5 rounded-lg font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition ${
                   activeTab === 'general'
-                    ? 'bg-blue-600 text-white'
-                    : 'text-slate-400 hover:text-slate-200'
+                    ? 'bg-[#1a2335] text-white border border-[#2a3854] shadow-sm'
+                    : 'text-slate-400 hover:text-slate-200 border border-transparent'
                 }`}
               >
-                <Cpu className="w-3.5 h-3.5" />
+                <Cpu className="w-3.5 h-3.5 text-blue-400" />
                 <span>{t('settings.tabGeneral')}</span>
               </button>
               <button
                 type="button"
                 onClick={() => setActiveTab('security')}
-                className={`px-3 py-1 rounded-md font-medium inline-flex items-center gap-1.5 transition ${
+                className={`px-3 py-1.5 rounded-lg font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition ${
                   activeTab === 'security'
-                    ? 'bg-emerald-600 text-white'
-                    : 'text-slate-400 hover:text-slate-200'
+                    ? 'bg-[#1a2335] text-white border border-[#2a3854] shadow-sm'
+                    : 'text-slate-400 hover:text-slate-200 border border-transparent'
                 }`}
               >
-                <ShieldCheck className="w-3.5 h-3.5" />
+                <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
                 <span>{t('settings.tabSecurity')}</span>
               </button>
             </div>
             <button
               type="button"
               onClick={onClose}
-              className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-[#161c2a]"
+              aria-label="Close Settings"
+              className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-[#1a2234] transition shrink-0"
             >
               <X className="w-4 h-4" />
             </button>

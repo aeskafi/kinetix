@@ -161,8 +161,9 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
           <button
             type="button"
             onClick={onOpenAddModal}
-            className="p-1.5 rounded-lg bg-emerald-600 text-white shadow-sm"
+            className="w-8 h-8 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 border border-emerald-400/25 flex items-center justify-center text-white shadow-sm shadow-emerald-950/40 active:scale-95 transition shrink-0"
             title="Add URL / Magnet"
+            aria-label="Add URL or Magnet"
           >
             <PlusCircle className="w-4 h-4" />
           </button>
@@ -283,18 +284,18 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
             </span>
           )}
         </button>
-      </div>
-
-      {/* Center: Compact Global Add URL Action (Queue actions live in Queue tab header) */}
-      <div className="flex items-center gap-1.5">
+        {/* Primary Action: Add URL / Magnet */}
         <button
+          type="button"
           onClick={onOpenAddModal}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 active:scale-[0.99] text-white shadow-sm shadow-emerald-900/30 transition"
+          className="inline-flex items-center gap-1.5 px-3 lg:px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 border border-emerald-400/25 text-white shadow-sm shadow-emerald-950/40 active:scale-[0.97] transition"
           title="Add Direct HTTP URL, Magnet URI, or .torrent (Ctrl+N)"
         >
           <PlusCircle className="w-3.5 h-3.5 shrink-0" />
           <span>Add URL</span>
-          <span className="hidden 2xl:inline text-emerald-100/90 font-normal">/ Magnet</span>
+          <kbd className="hidden 2xl:inline-flex items-center px-1.5 py-0.2 rounded bg-black/20 border border-white/15 font-mono text-[10px] font-medium text-emerald-50/90">
+            Ctrl+N
+          </kbd>
         </button>
       </div>
 
