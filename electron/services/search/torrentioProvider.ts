@@ -105,7 +105,54 @@ export class TorrentioProvider {
       });
       if (!res.ok) return [];
       const data = (await res.json()) as any;
-      return Array.isArray(data?.metas) ? data.metas.slice(0, 5) : [];
+      return Array.isArray(data?.metas) ? data.metas.slice(0, 10) : [];
+    } catch {
+      return [];
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /**
+   * Prefix / autocomplete search via IMDb's public suggestion endpoint so partial
+   * queries like "Dext" reliably return "Dexter", "Dexter: New Blood", etc.
+   */
+  private async searchImdbSuggestions(query: string): Promise<any[]> {
+    const cleaned = query.trim().toLowerCase();
+    if (cleaned.length < 2) return [];
+    const firstChar = cleaned[0].replace(/[^a-z0-9]/, '_');
+    const url = `https://v3.sg.media-imdb.com/suggestion/${encodeURIComponent(firstChar)}/${encodeURIComponent(cleaned)}.json`;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    try {
+      const res = await fetch(url, {
+        signal: controller.signal,
+        headers: { 'User-Agent': 'Kinetix-Desktop/1.0' },
+      });
+      if (!res.ok) return [];
+      const data = (await res.json()) as { d?: any[] };
+      return (data.d || [])
+        .filter((d) => typeof d?.id === 'string' && d.id.startsWith('tt') && d.l)
+        .filter((d) => {
+          const q = String(d.q || '').toLowerCase();
+          return !q || /feature|tv|movie|series|mini|short|special/.test(q);
+        })
+        .slice(0, 10)
+        .map((d) => {
+          const q = String(d.q || '').toLowerCase();
+          const mediaType: MediaType = /tv|series|mini/.test(q) ? 'series' : 'movie';
+          return {
+            id: d.id,
+            imdb_id: d.id,
+            name: d.l,
+            year: d.y || undefined,
+            mediaType,
+            poster: d.i?.imageUrl || '',
+            description: d.s ? `Starring ${d.s}` : 'Matched via IMDb suggestion index.',
+            genres: [mediaType === 'series' ? 'TV Series' : 'Movie'],
+            imdbRating: undefined,
+          };
+        });
     } catch {
       return [];
     } finally {
@@ -350,21 +397,33 @@ export class TorrentioProvider {
   }
 
   public async search(query: string): Promise<MediaSearchItem[]> {
-    const [movies, series] = await Promise.all([
+    const [movies, series, suggestions] = await Promise.all([
       this.searchCatalog(query, 'movie'),
       this.searchCatalog(query, 'series'),
+      this.searchImdbSuggestions(query),
     ]);
 
-    const metas = [
+    const seenIds = new Set<string>();
+    const metas: any[] = [];
+    for (const entry of [
       ...movies.map((m) => ({ ...m, mediaType: 'movie' as MediaType })),
       ...series.map((s) => ({ ...s, mediaType: 'series' as MediaType })),
-    ].slice(0, 8);
+      ...suggestions,
+    ]) {
+      const id = String(entry.imdb_id || entry.id || '');
+      if (!id || seenIds.has(id)) continue;
+      seenIds.add(id);
+      metas.push(entry);
+      if (metas.length >= 16) break;
+    }
 
     const results = await Promise.all(
-      metas.map(async (meta): Promise<MediaSearchItem> => {
+      metas.map(async (meta, idx): Promise<MediaSearchItem> => {
         const imdbId = meta.imdb_id || meta.id;
-        const releases = await this.fetchStreamsForImdb(imdbId, meta.mediaType);
-        const yearNum = parseInt(String(meta.releaseInfo || meta.year || '2024'), 10) || 2024;
+        // Fetch streams eagerly for the top 8 matches; remaining matches load on expand
+        const releases =
+          idx < 8 ? await this.fetchStreamsForImdb(imdbId, meta.mediaType) : [];
+        const yearNum = parseInt(String(meta.releaseInfo || meta.year || '2024'), 10) || 0;
         const firstTrailer =
           Array.isArray(meta.trailers) && meta.trailers[0]?.source
             ? String(meta.trailers[0].source)
@@ -376,7 +435,7 @@ export class TorrentioProvider {
           title: meta.name || 'Untitled',
           year: yearNum,
           type: meta.mediaType,
-          rating: parseFloat(meta.imdbRating) || 8.0,
+          rating: parseFloat(meta.imdbRating) || 0,
           runtime: meta.runtime ? String(meta.runtime) : undefined,
           posterUrl: meta.poster || '',
           backdropUrl: meta.background || undefined,
@@ -384,10 +443,11 @@ export class TorrentioProvider {
           synopsis: meta.description || 'Multi-source catalog release.',
           genres: Array.isArray(meta.genres) ? meta.genres : ['Drama'],
           releases,
+          needsReleaseFetch: releases.length === 0,
         };
       })
     );
 
-    return results.filter((item) => item.releases.length > 0);
+    return results;
   }
 }

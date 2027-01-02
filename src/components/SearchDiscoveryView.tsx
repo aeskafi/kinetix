@@ -116,6 +116,9 @@ export const SearchDiscoveryView: React.FC<SearchDiscoveryViewProps> = ({
   const [loadingReleasesIds, setLoadingReleasesIds] = useState<Record<string, boolean>>({});
   const [autoSubState, setAutoSubState] = useState<Record<string, boolean>>({});
   const [sortBy, setSortBy] = useState<'quality' | 'seeds' | 'size'>('quality');
+  const [titleSort, setTitleSort] = useState<
+    'default' | 'rating' | 'year_desc' | 'year_asc' | 'title_asc' | 'seeds'
+  >('default');
   const [categoryTab, setCategoryTab] = useState<DiscoverCategory>('trending');
   const [qualityFilter, setQualityFilter] = useState<'all' | ReleaseQuality>('all');
   const [spotlightIndex, setSpotlightIndex] = useState(0);
@@ -434,7 +437,7 @@ export const SearchDiscoveryView: React.FC<SearchDiscoveryViewProps> = ({
     }
   };
 
-  const visibleItems = items.filter((item) => {
+  const filteredItems = items.filter((item) => {
     if (activeQuery) {
       if (categoryTab === 'iranian') {
         const isIranian =
@@ -462,6 +465,21 @@ export const SearchDiscoveryView: React.FC<SearchDiscoveryViewProps> = ({
     }
     return true;
   });
+
+  const maxSeeds = (it: MediaSearchItem) =>
+    it.releases.reduce((best, r) => Math.max(best, r.seeds || 0), 0);
+
+  const visibleItems =
+    titleSort === 'default'
+      ? filteredItems
+      : [...filteredItems].sort((a, b) => {
+          if (titleSort === 'rating') return (b.rating || 0) - (a.rating || 0);
+          if (titleSort === 'year_desc') return (b.year || 0) - (a.year || 0);
+          if (titleSort === 'year_asc') return (a.year || 9999) - (b.year || 9999);
+          if (titleSort === 'title_asc') return a.title.localeCompare(b.title);
+          if (titleSort === 'seeds') return maxSeeds(b) - maxSeeds(a);
+          return 0;
+        });
 
   // Spotlight candidates for the Discover Home Hero
   const spotlightPool = !activeQuery
@@ -616,9 +634,24 @@ export const SearchDiscoveryView: React.FC<SearchDiscoveryViewProps> = ({
           </div>
 
           {/* Sort Controls */}
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             <SlidersHorizontal className="w-3.5 h-3.5 text-slate-500" />
-            <span className="text-slate-500 hidden sm:inline">Sort:</span>
+            <span className="text-slate-500 hidden sm:inline">Order:</span>
+            <select
+              value={titleSort}
+              onChange={(e) => setTitleSort(e.target.value as typeof titleSort)}
+              aria-label="Sort titles"
+              className="px-2 py-1 rounded-md text-[11px] font-medium bg-[#141a28] text-slate-200 border border-[#1f293d] outline-none focus:border-blue-500 transition"
+            >
+              <option value="default">Default</option>
+              <option value="rating">Ranking / Rating</option>
+              <option value="year_desc">Newest First</option>
+              <option value="year_asc">Oldest First</option>
+              <option value="title_asc">Title A–Z</option>
+              <option value="seeds">Most Seeders</option>
+            </select>
+            <span className="text-slate-600 mx-0.5 hidden sm:inline">|</span>
+            <span className="text-slate-500 hidden sm:inline">Files:</span>
             {(['quality', 'seeds', 'size'] as const).map((key) => (
               <button
                 key={key}

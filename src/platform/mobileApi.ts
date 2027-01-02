@@ -1077,16 +1077,45 @@ export function createMobileKinetixApi(): KinetixElectronAPI {
 
       let remote: MediaSearchItem[] = [];
       try {
-        const [movies, series] = await Promise.all([
+        const firstChar = q.length > 0 ? q[0].replace(/[^a-z0-9]/, '_') : '_';
+        const imdbSugUrl = `https://v3.sg.media-imdb.com/suggestion/${encodeURIComponent(
+          firstChar
+        )}/${encodeURIComponent(q)}.json`;
+
+        const [movies, series, imdbSug] = await Promise.all([
           httpGetJson<{ metas?: any[] }>(
             `${CINEMETA_BASE}/catalog/movie/top/search=${encodeURIComponent(query)}.json`
           ).catch(() => ({ metas: [] })),
           httpGetJson<{ metas?: any[] }>(
             `${CINEMETA_BASE}/catalog/series/top/search=${encodeURIComponent(query)}.json`
           ).catch(() => ({ metas: [] })),
+          q.length >= 2
+            ? httpGetJson<{ d?: any[] }>(imdbSugUrl).catch(() => ({ d: [] }))
+            : Promise.resolve({ d: [] }),
         ]);
-        const merged = [...(movies.metas || []), ...(series.metas || [])];
-        remote = merged.slice(0, 20).map((m) => ({
+
+        const sugItems: any[] = (imdbSug.d || [])
+          .filter((d) => typeof d?.id === 'string' && d.id.startsWith('tt') && d.l)
+          .filter((d) => {
+            const kind = String(d.q || '').toLowerCase();
+            return !kind || /feature|tv|movie|series|mini|short|special/.test(kind);
+          })
+          .map((d) => ({
+            id: d.id,
+            name: d.l,
+            year: d.y || 0,
+            type: /tv|series|mini/.test(String(d.q || '').toLowerCase()) ? 'series' : 'movie',
+            poster: d.i?.imageUrl || '',
+            description: d.s ? `Starring ${d.s}` : '',
+            genres: [],
+          }));
+
+        const merged = [
+          ...(movies.metas || []),
+          ...(series.metas || []),
+          ...sugItems,
+        ];
+        remote = merged.slice(0, 24).map((m) => ({
           id: m.id,
           imdbId: m.id,
           title: m.name || 'Untitled',
