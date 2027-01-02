@@ -45,8 +45,8 @@ const kinetixApi: KinetixElectronAPI = {
   // Search, Discover & Preview Resolution
   searchMedia: (query: string) =>
     ipcRenderer.invoke('search:query', query),
-  discoverMedia: (category?: DiscoverCategory, forceRefresh?: boolean) =>
-    ipcRenderer.invoke('search:discover', category, forceRefresh),
+  discoverMedia: (category?: DiscoverCategory, forceRefresh?: boolean, page?: number) =>
+    ipcRenderer.invoke('search:discover', category, forceRefresh, page),
   fetchMediaReleases: (imdbId: string, type: MediaType, title?: string) =>
     ipcRenderer.invoke('search:mediaReleases', imdbId, type, title),
   fetchEpisodeReleases: (imdbId: string, season: number, episode: number) =>
@@ -167,8 +167,8 @@ const kinetixApi: KinetixElectronAPI = {
   // Anime Hub (ani-cli / AniList / Jikan / mpv integration)
   anime: {
     detectTools: () => ipcRenderer.invoke('anime:detectTools'),
-    discover: (category?: AnimeCategory, genre?: string, forceRefresh?: boolean) =>
-      ipcRenderer.invoke('anime:discover', category, genre, forceRefresh),
+    discover: (category?: AnimeCategory, genre?: string, forceRefresh?: boolean, page?: number) =>
+      ipcRenderer.invoke('anime:discover', category, genre, forceRefresh, page),
     search: (query: string, genre?: string) =>
       ipcRenderer.invoke('anime:search', query, genre),
     getEpisodes: (

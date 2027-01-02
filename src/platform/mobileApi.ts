@@ -627,12 +627,18 @@ export function createMobileKinetixApi(): KinetixElectronAPI {
 
   const mobileSecurityStatus = async (): Promise<SecurityStatus> => toSecurityStatus();
 
-  const discoverCinemeta = async (category: DiscoverCategory): Promise<MediaSearchItem[]> => {
+  const discoverCinemeta = async (
+    category: DiscoverCategory,
+    page = 1
+  ): Promise<MediaSearchItem[]> => {
     const type = category === 'series' ? 'series' : 'movie';
+    const skip = Math.max(0, (Math.floor(page) - 1) * 20);
+    const url =
+      skip > 0
+        ? `${CINEMETA_BASE}/catalog/${type}/top/skip=${skip}.json`
+        : `${CINEMETA_BASE}/catalog/${type}/top.json`;
     try {
-      const data = await httpGetJson<{ metas?: any[] }>(
-        `${CINEMETA_BASE}/catalog/${type}/top.json`
-      );
+      const data = await httpGetJson<{ metas?: any[] }>(url);
       return (data.metas || []).slice(0, 20).map((m) => ({
         id: m.id,
         imdbId: m.id,
@@ -1105,12 +1111,13 @@ export function createMobileKinetixApi(): KinetixElectronAPI {
         return true;
       });
     },
-    discoverMedia: async (category = 'trending') => {
+    discoverMedia: async (category = 'trending', _forceRefresh = false, page = 1) => {
+      const safePage = Math.max(1, Math.floor(page));
       const [localItems, remoteItems] = await Promise.all([
-        getEnabledCatalogItems(category),
+        safePage === 1 ? getEnabledCatalogItems(category) : Promise.resolve([]),
         category === 'iranian' || category === 'opensource'
           ? Promise.resolve([] as MediaSearchItem[])
-          : discoverCinemeta(category),
+          : discoverCinemeta(category, safePage),
       ]);
       const seen = new Set<string>();
       return [...localItems, ...remoteItems].filter((it) => {
@@ -1603,8 +1610,14 @@ export function createMobileKinetixApi(): KinetixElectronAPI {
         curl: false,
         platform: Capacitor.getPlatform(),
       }),
-      discover: async (category: AnimeCategory = 'trending', genre?: string) => {
-        const variables: Record<string, unknown> = { page: 1, perPage: 24 };
+      discover: async (
+        category: AnimeCategory = 'trending',
+        genre?: string,
+        _forceRefresh = false,
+        page = 1
+      ) => {
+        const safePage = Math.max(1, Math.floor(page));
+        const variables: Record<string, unknown> = { page: safePage, perPage: 24 };
         if (category === 'trending') variables.sort = ['TRENDING_DESC', 'POPULARITY_DESC'];
         else if (category === 'popular') variables.sort = ['POPULARITY_DESC'];
         else if (category === 'airing') {
@@ -1625,7 +1638,7 @@ export function createMobileKinetixApi(): KinetixElectronAPI {
         } catch {
           try {
             const jikan = await httpGetJson<{ data?: any[] }>(
-              `${JIKAN_BASE}/top/anime?limit=24&sfw=true`
+              `${JIKAN_BASE}/top/anime?page=${safePage}&limit=24&sfw=true`
             );
             return (jikan.data || []).map((r) => ({
               id: `mal:${r.mal_id}`,

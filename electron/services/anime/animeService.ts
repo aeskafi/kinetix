@@ -1076,16 +1076,18 @@ export class AnimeService {
   async discoverAnime(
     category: AnimeCategory = 'trending',
     genre?: string,
-    forceRefresh = false
+    forceRefresh = false,
+    page = 1
   ): Promise<AnimeTitleItem[]> {
-    const cacheKey = `discover:${category}:${genre || 'all'}`;
+    const safePage = Math.max(1, Math.floor(page));
+    const cacheKey = `discover:${category}:${genre || 'all'}:p${safePage}`;
     if (!forceRefresh) {
       const hit = this.cache.get(cacheKey);
       if (hit && hit.expiresAt > Date.now()) return hit.data;
     }
 
     const variables: Record<string, unknown> = {
-      page: 1,
+      page: safePage,
       perPage: 24,
     };
 

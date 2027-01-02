@@ -112,22 +112,28 @@ export class SearchService {
    */
   public async getDiscoverFeed(
     category: DiscoverCategory = 'trending',
-    forceRefresh = false
+    forceRefresh = false,
+    page = 1
   ): Promise<MediaSearchItem[]> {
-    const cached = this.discoverCache.get(category);
+    const safePage = Math.max(1, Math.floor(page));
+    const cacheKey = `${category}:p${safePage}`;
+    const cached = this.discoverCache.get(cacheKey);
     if (!forceRefresh && cached && Date.now() - cached.fetchedAt < this.CACHE_TTL_MS) {
       return cached.data;
     }
 
-    const globalItems = repositoryService.getCatalogItems('global');
-    const iranianItems = repositoryService.getCatalogItems('iranian');
-    const worldItems = repositoryService.getCatalogItems('international');
-    const ossItems = repositoryService.getCatalogItems('opensource');
+    const isFirstPage = safePage === 1;
+    const globalItems = isFirstPage ? repositoryService.getCatalogItems('global') : [];
+    const iranianItems = isFirstPage ? repositoryService.getCatalogItems('iranian') : [];
+    const worldItems = isFirstPage ? repositoryService.getCatalogItems('international') : [];
+    const ossItems = isFirstPage ? repositoryService.getCatalogItems('opensource') : [];
 
     let result: MediaSearchItem[] = [];
 
     if (category === 'opensource') {
-      const liveOss = await this.openSource.fetchLiveOpenSourceVideos(undefined, 8);
+      const liveOss = isFirstPage
+        ? await this.openSource.fetchLiveOpenSourceVideos(undefined, 12)
+        : [];
       result = this.mergeItems([ossItems, liveOss]);
     } else if (category === 'iranian') {
       result = this.mergeItems([iranianItems]);
@@ -135,16 +141,16 @@ export class SearchService {
       result = this.mergeItems([worldItems, iranianItems]);
     } else if (category === 'movies') {
       const [ytsPopular, ytsTopRated, cinemetaMovies] = await Promise.all([
-        this.yts.fetchPopularMovies('download_count', 14),
-        this.yts.fetchPopularMovies('rating', 10),
-        this.torrentio.fetchPopularCatalog('movie', 'top', 14),
+        this.yts.fetchPopularMovies('download_count', 20, safePage),
+        this.yts.fetchPopularMovies('rating', 12, safePage),
+        this.torrentio.fetchPopularCatalog('movie', 'top', 20, safePage),
       ]);
       const curatedMovies = globalItems.filter((m) => m.type === 'movie');
       result = this.mergeItems([curatedMovies, ytsPopular, ytsTopRated, cinemetaMovies]);
     } else if (category === 'series') {
       const [cinemetaSeries, cinemetaTopRatedSeries] = await Promise.all([
-        this.torrentio.fetchPopularCatalog('series', 'top', 16),
-        this.torrentio.fetchPopularCatalog('series', 'imdbRating', 10),
+        this.torrentio.fetchPopularCatalog('series', 'top', 20, safePage),
+        this.torrentio.fetchPopularCatalog('series', 'imdbRating', 12, safePage),
       ]);
       const curatedSeries = [
         ...globalItems.filter((m) => m.type === 'series'),
@@ -154,10 +160,10 @@ export class SearchService {
       result = this.mergeItems([curatedSeries, cinemetaSeries, cinemetaTopRatedSeries]);
     } else {
       const [ytsPopular, cinemetaMovies, cinemetaSeries, liveOss] = await Promise.all([
-        this.yts.fetchPopularMovies('download_count', 12),
-        this.torrentio.fetchPopularCatalog('movie', 'top', 10),
-        this.torrentio.fetchPopularCatalog('series', 'top', 10),
-        this.openSource.fetchLiveOpenSourceVideos(undefined, 4),
+        this.yts.fetchPopularMovies('download_count', 16, safePage),
+        this.torrentio.fetchPopularCatalog('movie', 'top', 14, safePage),
+        this.torrentio.fetchPopularCatalog('series', 'top', 14, safePage),
+        isFirstPage ? this.openSource.fetchLiveOpenSourceVideos(undefined, 4) : Promise.resolve([]),
       ]);
 
       result = this.mergeItems([
@@ -172,7 +178,7 @@ export class SearchService {
       ]);
     }
 
-    this.discoverCache.set(category, { data: result, fetchedAt: Date.now() });
+    this.discoverCache.set(cacheKey, { data: result, fetchedAt: Date.now() });
     return result;
   }
 

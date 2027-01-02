@@ -116,12 +116,17 @@ export class TorrentioProvider {
   public async fetchPopularCatalog(
     type: 'movie' | 'series',
     catalog: 'top' | 'imdbRating' = 'top',
-    limit = 14
+    limit = 20,
+    page = 1
   ): Promise<MediaSearchItem[]> {
     const cinemeta = this.getCinemetaBase();
     if (!cinemeta) return [];
 
-    const url = `${cinemeta}/catalog/${type}/${catalog}.json`;
+    const skip = Math.max(0, (page - 1) * limit);
+    const url =
+      skip > 0
+        ? `${cinemeta}/catalog/${type}/${catalog}/skip=${skip}.json`
+        : `${cinemeta}/catalog/${type}/${catalog}.json`;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 6500);
     try {

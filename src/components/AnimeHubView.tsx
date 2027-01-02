@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Search,
   Sparkles,
@@ -27,6 +27,7 @@ import type {
   AppSettings,
 } from '../types/ipc';
 import { AnimeDetailModal } from './AnimeDetailModal';
+import { PullToRefresh } from './PullToRefresh';
 
 interface AnimeHubViewProps {
   settings: AppSettings;
@@ -93,6 +94,10 @@ export const AnimeHubView: React.FC<AnimeHubViewProps> = ({
   const [selectedAnime, setSelectedAnime] = useState<AnimeTitleItem | null>(null);
   const [spotlightIdx, setSpotlightIdx] = useState(0);
   const [watchHistory, setWatchHistory] = useState<AnimeWatchProgress[]>(loadWatchHistory);
+  const [page, setPage] = useState(1);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [hasMore, setHasMore] = useState(true);
+  const loadMoreRef = useRef<HTMLDivElement | null>(null);
 
   const fetchFeed = async (
     cat: AnimeCategory,
@@ -102,19 +107,72 @@ export const AnimeHubView: React.FC<AnimeHubViewProps> = ({
     if (forceRefresh) setRefreshing(true);
     else setLoading(true);
     setActiveQuery('');
+    setPage(1);
+    setHasMore(true);
     try {
       const results = await window.kinetix.anime.discover(
         cat,
         selectedGenre === 'All' ? undefined : selectedGenre,
-        forceRefresh
+        forceRefresh,
+        1
       );
       setItems(results);
+      setHasMore(results.length >= 20);
       setSpotlightIdx(0);
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
   };
+
+  const loadMoreAnime = async () => {
+    if (activeQuery || loading || loadingMore || !hasMore) return;
+    const nextPage = page + 1;
+    setLoadingMore(true);
+    try {
+      const more = await window.kinetix.anime.discover(
+        category,
+        genre === 'All' ? undefined : genre,
+        false,
+        nextPage
+      );
+      if (more.length === 0) {
+        setHasMore(false);
+        return;
+      }
+      setItems((prev) => {
+        const seen = new Set(prev.map((it) => it.id));
+        const fresh = more.filter((it) => {
+          if (seen.has(it.id)) return false;
+          seen.add(it.id);
+          return true;
+        });
+        if (fresh.length === 0) {
+          setHasMore(false);
+          return prev;
+        }
+        return [...prev, ...fresh];
+      });
+      setPage(nextPage);
+    } finally {
+      setLoadingMore(false);
+    }
+  };
+
+  useEffect(() => {
+    const el = loadMoreRef.current;
+    if (!el || activeQuery || !hasMore) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          void loadMoreAnime();
+        }
+      },
+      { rootMargin: '320px' }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [activeQuery, hasMore, page, loading, loadingMore, category, genre]);
 
   const runSearch = async (q: string, selectedGenre: string = genre) => {
     const trimmed = q.trim();
@@ -275,7 +333,7 @@ export const AnimeHubView: React.FC<AnimeHubViewProps> = ({
             type="button"
             disabled={refreshing || loading}
             onClick={() => void fetchFeed(category, genre, true)}
-            className="px-3 py-2.5 bg-[#141a28] hover:bg-[#1c2538] disabled:opacity-50 text-slate-200 border border-[#1f293d] rounded-xl text-xs font-medium flex items-center gap-1.5 shrink-0 transition"
+            className="hidden md:flex px-3 py-2.5 bg-[#141a28] hover:bg-[#1c2538] disabled:opacity-50 text-slate-200 border border-[#1f293d] rounded-xl text-xs font-medium items-center gap-1.5 shrink-0 transition"
             title="Refresh live anime catalog from AniList / Jikan"
           >
             <RefreshCw
@@ -373,7 +431,13 @@ export const AnimeHubView: React.FC<AnimeHubViewProps> = ({
       </div>
 
       {/* Scrollable Body */}
-      <div className="flex-1 overflow-y-auto p-3 pb-6 lg:p-4 space-y-4">
+      <PullToRefresh
+        onRefresh={() => fetchFeed(category, genre, true)}
+        refreshing={refreshing}
+        disabled={loading}
+        accent="fuchsia"
+        className="flex-1 overflow-y-auto p-3 pb-6 lg:p-4 space-y-4"
+      >
         {/* Featured Anime Spotlight */}
         {!loading && spotlight && (
           <div className="relative rounded-2xl overflow-hidden border border-[#2a2948] bg-[#0e1222] shadow-lg">
@@ -626,7 +690,27 @@ export const AnimeHubView: React.FC<AnimeHubViewProps> = ({
             })}
           </div>
         )}
-      </div>
+        {!activeQuery && items.length > 0 && (
+          <div ref={loadMoreRef} className="py-5 flex flex-col items-center justify-center gap-2">
+            {loadingMore ? (
+              <div className="inline-flex items-center gap-2 text-xs text-slate-400">
+                <Loader2 className="w-4 h-4 animate-spin text-fuchsia-400" />
+                <span>Loading more anime...</span>
+              </div>
+            ) : hasMore ? (
+              <button
+                type="button"
+                onClick={() => void loadMoreAnime()}
+                className="px-4 py-2 rounded-xl bg-[#141a28] hover:bg-[#1c2538] border border-[#1f293d] text-xs font-medium text-slate-200 transition"
+              >
+                Load More
+              </button>
+            ) : (
+              <span className="text-[11px] text-slate-500">You&apos;ve reached the end</span>
+            )}
+          </div>
+        )}
+      </PullToRefresh>
 
       {/* Episode Browser, ani-cli Resolver & Player Modal */}
       <AnimeDetailModal

@@ -215,8 +215,8 @@ function registerIpcHandlers(): void {
   handleUnlocked('search:query', (query: string) => searchService.search(query));
   handleUnlocked(
     'search:discover',
-    (category?: DiscoverCategory, forceRefresh?: boolean) =>
-      searchService.getDiscoverFeed(category || 'trending', Boolean(forceRefresh))
+    (category?: DiscoverCategory, forceRefresh?: boolean, page?: number) =>
+      searchService.getDiscoverFeed(category || 'trending', Boolean(forceRefresh), page || 1)
   );
   handleUnlocked('search:mediaReleases', (imdbId: string, type: MediaType, title?: string) =>
     searchService.fetchMediaReleases(imdbId, type, title)
@@ -325,8 +325,8 @@ function registerIpcHandlers(): void {
   handleUnlocked('anime:detectTools', () => animeService.detectTools(true));
   handleUnlocked(
     'anime:discover',
-    (category?: AnimeCategory, genre?: string, forceRefresh?: boolean) =>
-      animeService.discoverAnime(category || 'trending', genre, Boolean(forceRefresh))
+    (category?: AnimeCategory, genre?: string, forceRefresh?: boolean, page?: number) =>
+      animeService.discoverAnime(category || 'trending', genre, Boolean(forceRefresh), page || 1)
   );
   handleUnlocked('anime:search', (query: string, genre?: string) =>
     animeService.searchAnime(query, genre)

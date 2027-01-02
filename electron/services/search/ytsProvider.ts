@@ -106,10 +106,11 @@ export class YtsProvider {
 
   public async fetchPopularMovies(
     sortBy: 'download_count' | 'rating' | 'seeds' | 'year' = 'download_count',
-    limit = 16
+    limit = 20,
+    page = 1
   ): Promise<MediaSearchItem[]> {
     return this.fetchFromMirrors(
-      `limit=${limit}&sort_by=${sortBy}&minimum_rating=7&order_by=desc`
+      `limit=${limit}&page=${Math.max(1, page)}&sort_by=${sortBy}&minimum_rating=7&order_by=desc`
     );
   }
 }

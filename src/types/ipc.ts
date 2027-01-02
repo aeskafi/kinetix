@@ -437,7 +437,8 @@ export interface KinetixElectronAPI {
   searchMedia: (query: string) => Promise<MediaSearchItem[]>;
   discoverMedia: (
     category?: DiscoverCategory,
-    forceRefresh?: boolean
+    forceRefresh?: boolean,
+    page?: number
   ) => Promise<MediaSearchItem[]>;
   fetchMediaReleases: (
     imdbId: string,
@@ -529,7 +530,8 @@ export interface KinetixElectronAPI {
     discover: (
       category?: AnimeCategory,
       genre?: string,
-      forceRefresh?: boolean
+      forceRefresh?: boolean,
+      page?: number
     ) => Promise<AnimeTitleItem[]>;
     search: (query: string, genre?: string) => Promise<AnimeTitleItem[]>;
     getEpisodes: (

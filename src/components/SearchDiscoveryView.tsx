@@ -31,6 +31,7 @@ import {
   Globe,
 } from 'lucide-react';
 import { useI18n } from '../i18n';
+import { PullToRefresh } from './PullToRefresh';
 import { DEFAULT_GITHUB_REPO_URL } from './RepositoryManagerModal';
 import type {
   AppSettings,
@@ -152,6 +153,18 @@ export const SearchDiscoveryView: React.FC<SearchDiscoveryViewProps> = ({
     Record<string, { season: number; episode: number; loading: boolean }>
   >({});
 
+  // Infinite Scroll pagination state
+  const [page, setPage] = useState(1);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [hasMore, setHasMore] = useState(true);
+  const loadMoreRef = useRef<HTMLDivElement | null>(null);
+
+  const canPaginate =
+    !activeQuery &&
+    categoryTab !== 'iranian' &&
+    categoryTab !== 'international' &&
+    categoryTab !== 'opensource';
+
   const loadDiscoverCategory = async (cat: DiscoverCategory, forceRefresh = false) => {
     if (forceRefresh) {
       setRefreshing(true);
@@ -159,8 +172,12 @@ export const SearchDiscoveryView: React.FC<SearchDiscoveryViewProps> = ({
       setLoading(true);
     }
     setActiveQuery('');
+    setPage(1);
+    setHasMore(
+      cat !== 'iranian' && cat !== 'international' && cat !== 'opensource'
+    );
     try {
-      const results = await window.kinetix.discoverMedia(cat, forceRefresh);
+      const results = await window.kinetix.discoverMedia(cat, forceRefresh, 1);
       setItems(results);
       setSpotlightIndex(0);
       const initialExpand: Record<string, boolean> = {};
@@ -176,6 +193,51 @@ export const SearchDiscoveryView: React.FC<SearchDiscoveryViewProps> = ({
       setRefreshing(false);
     }
   };
+
+  const loadMoreDiscover = async () => {
+    if (!canPaginate || loading || loadingMore || !hasMore) return;
+    const nextPage = page + 1;
+    setLoadingMore(true);
+    try {
+      const more = await window.kinetix.discoverMedia(categoryTab, false, nextPage);
+      if (more.length === 0) {
+        setHasMore(false);
+        return;
+      }
+      setItems((prev) => {
+        const seen = new Set(prev.map((it) => it.imdbId || it.id));
+        const fresh = more.filter((it) => {
+          const key = it.imdbId || it.id;
+          if (seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        });
+        if (fresh.length === 0) {
+          setHasMore(false);
+          return prev;
+        }
+        return [...prev, ...fresh];
+      });
+      setPage(nextPage);
+    } finally {
+      setLoadingMore(false);
+    }
+  };
+
+  useEffect(() => {
+    const el = loadMoreRef.current;
+    if (!el || !canPaginate || !hasMore) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          void loadMoreDiscover();
+        }
+      },
+      { rootMargin: '320px' }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [canPaginate, hasMore, page, loading, loadingMore, categoryTab]);
 
   const performSearch = async (q: string) => {
     const trimmed = q.trim();
@@ -460,7 +522,7 @@ export const SearchDiscoveryView: React.FC<SearchDiscoveryViewProps> = ({
               type="button"
               disabled={refreshing || loading}
               onClick={() => void loadDiscoverCategory(categoryTab, true)}
-              className="px-3 py-2.5 bg-[#141a28] hover:bg-[#1c2538] disabled:opacity-50 text-slate-200 border border-[#1f293d] rounded-xl text-xs font-medium flex items-center gap-1.5 shrink-0 transition"
+              className="hidden md:flex px-3 py-2.5 bg-[#141a28] hover:bg-[#1c2538] disabled:opacity-50 text-slate-200 border border-[#1f293d] rounded-xl text-xs font-medium items-center gap-1.5 shrink-0 transition"
               title="Refresh live Discover feed from Cinemeta, YTS, Torrentio, EZTV & Archive.org"
             >
               <RefreshCw
@@ -576,7 +638,13 @@ export const SearchDiscoveryView: React.FC<SearchDiscoveryViewProps> = ({
       </div>
 
       {/* Scrollable Discover Feed & Expandable Release Tables */}
-      <div className="flex-1 overflow-y-auto p-3 pb-6 lg:p-4 space-y-4">
+      <PullToRefresh
+        onRefresh={() => loadDiscoverCategory(categoryTab, true)}
+        refreshing={refreshing}
+        disabled={Boolean(activeQuery) || loading}
+        accent="blue"
+        className="flex-1 overflow-y-auto p-3 pb-6 lg:p-4 space-y-4"
+      >
         {/* Featured Spotlight Banner on Discover Home */}
         {!loading && spotlightItem && (
           <div className="kinetix-spotlight relative rounded-2xl overflow-hidden border border-[#24314a] bg-[#0e1422] shadow-lg">
@@ -1238,7 +1306,27 @@ export const SearchDiscoveryView: React.FC<SearchDiscoveryViewProps> = ({
             );
           })
         )}
-      </div>
+        {canPaginate && visibleItems.length > 0 && (
+          <div ref={loadMoreRef} className="py-5 flex flex-col items-center justify-center gap-2">
+            {loadingMore ? (
+              <div className="inline-flex items-center gap-2 text-xs text-slate-400">
+                <Loader2 className="w-4 h-4 animate-spin text-blue-400" />
+                <span>Loading more titles...</span>
+              </div>
+            ) : hasMore ? (
+              <button
+                type="button"
+                onClick={() => void loadMoreDiscover()}
+                className="px-4 py-2 rounded-xl bg-[#141a28] hover:bg-[#1c2538] border border-[#1f293d] text-xs font-medium text-slate-200 transition"
+              >
+                Load More
+              </button>
+            ) : (
+              <span className="text-[11px] text-slate-500">You&apos;ve reached the end</span>
+            )}
+          </div>
+        )}
+      </PullToRefresh>
     </div>
   );
 };

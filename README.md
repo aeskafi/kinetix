@@ -36,7 +36,7 @@ Kinetix ships **completely clean** — with **zero hardcoded torrent infoHashes,
    ```text
    https://raw.githubusercontent.com/aeskafi/kinetix/main/kinetix-default-repo.json
    ```
-3. Kinetix automatically loads the public BitTorrent trackers, live search/metadata endpoints (`Cinemeta`, `Torrentio`, `YTS`, `EZTV`, `Internet Archive`, `OpenSubtitles v3`), curated Global / Iranian / World / Open-Source catalogs, trailer IDs, and Persian bilingual aliases.
+3. Kinetix automatically loads the verified public BitTorrent trackers (`ngosang` + `XIU2`), live search/metadata & streaming endpoints (`Cinemeta`, `Torrentio`, `Comet`, `MediaFusion`, `AIOStreams`, `YTS` failover mirrors, `Internet Archive`, `OpenSubtitles v3`), curated Global / Iranian / World / Open-Source catalogs, trailer IDs, and Persian bilingual aliases. *(Note: `EZTV` is disabled by default due to reported malicious archive compromises.)*
 
 ### Option B — Import Local File from This Repo
 1. Download [`kinetix-default-repo.json`](./kinetix-default-repo.json) (full bundle) or [`kinetix-default-trackers.txt`](./kinetix-default-trackers.txt) (trackers only) from the root of this repository.
@@ -92,10 +92,11 @@ Open **Repos → Import & Export** to export your customized trackers, providers
 
 ### 6. Smart Queue UX, Auto-Updater & Kinetix Mobile (Android & iOS — Capacitor 7)
 - **Responsive Multi-Select Queue:** Per-row checkboxes + Select All with bulk **Resume / Pause / Remove**, sticky **Actions** column, Queue-scoped **Resume All / Pause All / Folder** buttons with intelligent enabled/disabled counts, instant optimistic updates, and a gentle cross-platform **Web Audio completion chime**.
-- **Discover Online Stream Player:** Stream direct HTTP/FOSS and Real-Debrid-resolved magnet releases directly from **Discover** (in-app HTML5 or `mpv`/`VLC`).
+- **Discover Online & Local P2P Stream Player:** Stream direct HTTP/FOSS, Real-Debrid (desktop & mobile), and **any magnet/torrent release** directly from **Discover** — no Real-Debrid key required on desktop! Powered by a piece-aware `127.0.0.1` HTTP Range server over `aria2c` (bitfield gating prevents sparse-file holes/lag, handles VLC tail seeks cleanly, supports `hls.js`, inline TV Season/Episode selection, and one-click `mpv`/`VLC` launch with MKV/HEVC/AC3 guidance).
+- **Infinite Scroll & Mobile Pull-to-Refresh:** Both **Discover** (Trending, Movies, TV Series) and **Anime Hub** feature automatic `IntersectionObserver` pagination with deduplication, a **Load More** fallback, and native **Pull-to-Refresh** on mobile (hiding redundant Refresh buttons on small screens).
 - **Automatic In-App Update Checker & Branded Splash:** Silently checks GitHub Releases on launch, displays a clean update modal with release notes + one-click platform-matched download (`.apk`, `.AppImage`, `.deb`, `.exe`, `.dmg`), and shows the current version badge right on the startup splash screen.
 - **Refined Dark & Daylight Themes:** High-contrast IDM Pro dark theme and a glare-free modern light palette (`#f4f6fa` canvas, crisp `#ffffff` cards, subtle `#e2e8f0` dividers, accessible badge inks) tuned for both desktop and mobile.
-- **Kinetix Mobile (`android/` & `ios/`):** Built with **Capacitor 7** using a non-destructive platform adapter (`src/platform/`), an **embedded standalone `libtorrent4j` BitTorrent engine** (POSIX disk I/O for Android 11–15 stability — no external torrent app required), in-app `hls.js` playback, local `127.0.0.1` HLS proxy, **persisted Mobile App Lock** (salted SHA-256 PIN / Pattern / Password), localhost-only cleartext `network_security_config.xml`, secret-based release APK signing in CI, and smooth 60fps view/sheet/tab transitions. Full guide in [MOBILE.md](./MOBILE.md).
+- **Kinetix Mobile (`android/` & `ios/`):** Built with **Capacitor 7** using a non-destructive platform adapter (`src/platform/`), an **embedded standalone `libtorrent4j` BitTorrent engine** (POSIX disk I/O for Android 11–15 stability — no external torrent app required), in-app `hls.js` playback, local `127.0.0.1` HLS proxy, **persisted Mobile App Lock** (salted SHA-256 PIN / Pattern / Password), localhost-only cleartext `network_security_config.xml`, **enforced release APK signing with `apksigner` verification** in CI (`scripts/setup-android-signing.sh` + `.env.example`), and smooth 60fps view/sheet/tab transitions. Full guide in [MOBILE.md](./MOBILE.md).
 
 ---
 
